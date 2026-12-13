@@ -1,0 +1,8 @@
+# Munkafájlok, ha valaki itt futtatja
+*.vtt
+*.sorok.txt
+*.szavak.txt
+*.mp4
+*.zip
+.DS_Store
+Thumbs.db
