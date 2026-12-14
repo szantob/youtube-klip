@@ -85,17 +85,23 @@ export function feliratok(szavak, tv, arany) {
   if (akt) blokkok.push(akt);
 
   // Áttűnésnél a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a következő
-  // felirat kezdete megelőzheti (vagy elérheti) az előzőét. Csak ilyenkor tolunk: az előző legalább FELIRAT_MIN
-  // ideig látszik, a következő az előző végén kezdődik (nincs fordított, eldobott vagy egymásra lógó felirat).
-  // Sorrendben jövő blokkoknál a régi szabály marad: a felirat legkésőbb a következő kezdetéig tart, így sok
-  // gyors, rövid mondat sem csúsztatja el a későbbieket. A felirat sosem lóg túl a klip végén.
+  // felirat kezdete megelőzheti, elérheti vagy alig követheti az előzőét. Tolunk, ha a következő blokk másik
+  // szakaszból jön és FELIRAT_MIN-en belül kezdődik, vagy ha (egy korábbi tolás miatt) nem kezdődik később:
+  // az előző legalább FELIRAT_MIN ideig látszik, a következő az előző végén kezdődik (nincs fordított, eldobott,
+  // villanásnyi vagy egymásra lógó felirat). Egy szakaszon belül, sorrendben jövő blokkoknál a régi szabály
+  // marad: a felirat legkésőbb a következő kezdetéig tart, így sok gyors, rövid mondat sem csúsztatja el a
+  // későbbieket. A felirat sosem lóg túl a klip végén.
   const ki = [];
   let elozoVeg = -Infinity;
   blokkok.forEach((b, i) => {
     const kezd = Math.max(b[0].kezd, elozoVeg);
     let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
     const kov = blokkok[i + 1];
-    if (kov) veg = kov[0].kezd > kezd ? Math.min(veg, kov[0].kezd) : Math.min(veg, kezd + FELIRAT_MIN);
+    if (kov) {
+      const k = kov[0].kezd;
+      const tol = k <= kezd || (kov[0].si !== b[0].si && k < kezd + FELIRAT_MIN);
+      veg = Math.min(veg, tol ? Math.max(k, kezd + FELIRAT_MIN) : k);
+    }
     veg = Math.min(veg, tv.teljes);
     elozoVeg = veg;
     if (veg > kezd) ki.push({ kezd, veg, sorok: sorokra(b.map((x) => x.w), max) });

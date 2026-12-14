@@ -50,6 +50,18 @@ Deno.test('feliratok: áttűnés előtti utolsó 0,3 mp-ben kezdődő felirat ne
   kozel(c[1].kezd, 9.8);
 });
 
+Deno.test('feliratok: áttűnésnél a vágás előtti felirat akkor is legalább 0,5 mp, ha a következő szó tol+0,25-nél jön', () => {
+  // a vágási szabály szerint tol = első szó - 0,25: a 30,25-ös szó a kimenetben 9,95-nél, a 19,8-as 9,8-nál kezdődik
+  const tv = idovonal(klip({ atmenet: 'attunes', szakaszok: [{ tol: 10, ig: 20 }, { tol: 30, ig: 40 }] }));
+  const sz = [{ t: 19.8, w: 'Utolsó.' }, { t: 30.25, w: 'Második.' }, { t: 31, w: 'Harmadik.' }];
+  const c = feliratok(sz, tv, '16:9');
+  assert.deepEqual(c.map((x) => x.sorok.join(' ')), ['Utolsó.', 'Második.', 'Harmadik.']);
+  kozel(c[0].kezd, 9.8);
+  assert.ok(c[0].veg - c[0].kezd >= 0.5 - 1e-9, `túl rövid felirat: ${JSON.stringify(c[0])}`);
+  for (const x of c) assert.ok(x.veg > x.kezd, JSON.stringify(c));
+  for (let i = 1; i < c.length; i++) assert.ok(c[i].kezd >= c[i - 1].veg - 1e-9, `átfedés/sorrendhiba: ${JSON.stringify(c)}`);
+});
+
 Deno.test('feliratok: sok gyors, rövid mondat nem tolja el a későbbi feliratokat', () => {
   const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 10 }] }));
   const sz = [...Array.from({ length: 12 }, (_, i) => ({ t: i * 0.3, w: 'Igen.' })), { t: 4, w: 'Utána' }, { t: 4.3, w: 'jön.' }];
