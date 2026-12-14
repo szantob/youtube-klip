@@ -12,6 +12,9 @@
 # Ha valamelyik program hiányzik, kiírja, és a telepítőt kell futtatni.
 # bash-ben és zsh-ban (macOS alapértelmezett) is működik.
 
+# Másodszori betöltésnél az előző yt-dlp() függvény (lent) elfedné a hiányzó yt-dlp-t a `command -v` elől.
+unset -f yt-dlp 2>/dev/null || true
+
 if [ -n "${ZSH_VERSION:-}" ]; then
   eval 'YK_SCRIPTS=${${(%):-%x}:A:h}'
 else
