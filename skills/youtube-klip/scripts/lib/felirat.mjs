@@ -127,8 +127,8 @@ export function feliratok(szavak, tv, arany) {
   // ennél hamarabb (vagy egy korábbi tolás miatt nem később) kezdődne, azt toljuk az előző végére. Ez kell
   // áttűnésnél is: ott a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a
   // következő felirat kezdete megelőzheti, elérheti vagy alig követheti az előzőét. Nincs fordított, eldobott,
-  // villanásnyi vagy egymásra lógó felirat; a tolás blokkonként legfeljebb FELIRAT_MIN, és az első olyan
-  // blokknál elfogy, amelyik a következő kezdete előtt több mint FELIRAT_MIN-nel indul.
+  // villanásnyi vagy egymásra lógó felirat. A tolás blokkonként legfeljebb FELIRAT_MIN-nel nő, és az első olyan
+  // blokknál elfogy, amelyik (a tolással együtt) legalább FELIRAT_MIN-nel a következő kezdete előtt indul.
   // Egy felirat legfeljebb MAX_FELIRAT_HOSSZ + 0,3 mp (az utolsó szó utáni ráhagyás). A felirat a klip törzsének
   // végén véget ér, az álló zárókép (és a klip vége) felirat nélküli, mint a névkiírásnál; ez az egyetlen eset,
   // amikor FELIRAT_MIN-nél rövidebb lehet. A szavak a szakaszokból jönnek, így egy kezdet csak tolás miatt érheti
