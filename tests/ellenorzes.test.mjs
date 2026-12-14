@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { loudnormJson, itel, savHosszak, videoAdat, klipEllenoriz } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
+import { loudnormJson, itel, savHosszak, videoAdat, klipEllenoriz, assSzuroVan, ffmpegAssVan, ASS_HIANY } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
 
 Deno.test('loudnormJson', () => {
@@ -52,4 +52,21 @@ Deno.test('ffprobe/ffmpeg: generált próbafájl', () => {
   assert.equal(typeof e.adatok.lufs, 'number');
   assert.ok(e.hibak.some((x) => x.startsWith('hangerő')), 'a szinuszhang nem -16 LUFS, ezt jelezni kell');
   Deno.removeSync(dir, { recursive: true });
+});
+
+Deno.test('assSzuroVan: az ffmpeg -filters kimenetéből', () => {
+  const van = ' .. scale             V->V       Scale the input video size.\n' +
+    ' .. ass               V->V       Render ASS subtitles onto input video using the libass library.\n';
+  const nincs = ' .. scale             V->V       Scale the input video size.\n' +
+    ' .. assplit           V->V       nem ez\n T.. passthrough      V->V       hasonló név\n';
+  assert.equal(assSzuroVan(van), true);
+  assert.equal(assSzuroVan(nincs), false);
+  assert.equal(assSzuroVan(''), false);
+});
+
+Deno.test('ffmpegAssVan: valódi ffmpeg és csonk', () => {
+  assert.equal(ffmpegAssVan(), true, 'a tesztgép ffmpeg-jében van ass szűrő');
+  assert.equal(ffmpegAssVan(() => ({ kod: 0, ki: ' .. scale             V->V       Scale\n', hiba: '' })), false);
+  assert.match(ASS_HIANY, /libass/);
+  assert.match(ASS_HIANY, /telepit-mac\.sh/);
 });

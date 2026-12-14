@@ -59,3 +59,16 @@ export function klipEllenoriz(fajl, elvart) {
   const hibak = itel(adatok, elvart);
   return { ok: hibak.length === 0, hibak, adatok };
 }
+
+// Felirathoz és névkiíráshoz az ffmpeg „ass” szűrője kell (libass). Egyes ffmpeg-buildekből
+// (pl. a Homebrew sima ffmpeg-je) hiányzik; ilyenkor a render angol hibával állna le.
+export const ASS_HIANY = 'Az ffmpeg felirat-támogatás (libass) nélkül készült. Futtasd a telepítőt: bash telepit-mac.sh (Windows: telepit-windows.ps1).';
+
+export function assSzuroVan(filtersKimenet) {
+  return /^\s*\S+\s+ass\s+\S+->\S+/m.test(filtersKimenet);
+}
+
+export function ffmpegAssVan(fut = futtat) {
+  const r = fut('ffmpeg', ['-hide_banner', '-filters']);
+  return r.kod === 0 && assSzuroVan(r.ki);
+}

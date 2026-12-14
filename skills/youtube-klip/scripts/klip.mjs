@@ -14,7 +14,7 @@ import { szakaszLetolt } from './lib/letoltes.mjs';
 import { szavakBeolvas } from './lib/szavak.mjs';
 import { javit, feliratok, assKeszit, alapBetu } from './lib/felirat.mjs';
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
-import { videoAdat, loudnormJson, klipEllenoriz } from './lib/ellenorzes.mjs';
+import { videoAdat, loudnormJson, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 
 function kilep(kod, uzenetek) {
@@ -50,6 +50,9 @@ if (vl.profil) {
 
 const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve(vlFajl)), profil, profilDir });
 if (!terv) kilep(2, ['A vágólista hibás:', ...hibak.map((h) => `  - ${h}`)]);
+
+// Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
+if (terv.klipek.some((k) => k.felirat || k.nevkiiras) && !ffmpegAssVan()) kilep(2, [ASS_HIANY]);
 
 const munkaDir = path.join(WORK, terv.forras.id);
 for (const d of ['szakaszok', 'naplo', 'elonezet', 'kesz']) mkdirSync(path.join(munkaDir, d), { recursive: true });
