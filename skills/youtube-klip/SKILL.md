@@ -25,6 +25,8 @@ Szólj egy mondatban, hogy telepítesz, és hogy ez pár percig tart.
 
 **Windows:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<SKILL>/scripts/telepit-windows.ps1"`
 
+A letöltések lassú hálózaton 2 percnél tovább is tarthatnak: a telepítőt **a legnagyobb Bash-időkorláttal (`timeout: 600000`) vagy háttérben** (`run_in_background`) futtasd, és várd meg a végét. Ha mégis megszakad, futtasd újra: a már meglévőt nem tölti le újra.
+
 A telepítő a végén `KÉSZ`-t ír. `--ellenoriz` / `-Ellenoriz`: csak állapot; `--frissit` / `-Frissit`: a yt-dlp-t is frissíti.
 
 ## 1. Felirat, átirat, fordulólista – videónként egyszer
@@ -34,7 +36,7 @@ Az `ID` a link `v=` utáni 11 karaktere (`youtu.be/<ID>`, `/shorts/<ID>`, `/live
 ```bash
 source "<SKILL>/scripts/env.sh"
 ID=abcDEF12345; D="$WORK/$ID"; mkdir -p "$D"
-if ls "$D"/*.fordulok.txt >/dev/null 2>&1; then cat "$D/cim.txt"; echo "(már megvan)"; else
+if [ -f "$D/felvetel.hu-orig.fordulok.txt" ] || [ -f "$D/felvetel.hu.fordulok.txt" ]; then cat "$D/cim.txt"; echo "(már megvan)"; else
   yt-dlp --no-playlist --skip-download --no-simulate --print "%(title)s | %(duration_string)s" \
     --print-to-file "%(title)s | %(duration_string)s" "$D/cim.txt" \
     --write-auto-subs --sub-langs "hu.*" --sub-format vtt -P "$D" -o felvetel "URL"
@@ -50,7 +52,7 @@ fi
 ## 2. Keresés
 
 1. **Először a `.fordulok.txt`-t olvasd** (soronként: kezdet, hossz, első és utolsó szavak; `[taps]` külön sor). Ebből látszik, ki mikor beszél; a bemutatkozásokból („… vagyok”, „megadom a szót …”) írd fel magadnak a neveket.
-2. **A pontos vágóponthoz** a `.szavak.txt`-ben grep-pel keress időre (`^02:5[6-9]`), és csak a releváns ablakot olvasd. A `.sorok.txt` mondatonként olvasható.
+2. **A pontos vágóponthoz** a `.szavak.txt`-ben grep-pel keress időre (`grep '^02:5[6-9]' …`; a mintát mindig tedd egyszeres idézőjelbe, mert macOS-en a zsh az idézőjel nélküli `[…]`-t és `*`-ot fájlnévmintának veszi, és hibát ad), és csak a releváns ablakot olvasd. A `.sorok.txt` mondatonként olvasható.
 3. A felirat a neveket elírja („Kovács” → „Kovát”): névre töredékkel, kisbetűsen, több változatban keress.
 
 ## 3. Vágópontok
@@ -110,7 +112,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 - Három klipnél többre vagy 10 percnél hosszabb anyagra futtasd háttérben, és szólj, hogy dolgozik.
 - A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok. A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
 - Kilépési kód: 0 minden OK, 1 valamelyik hibás, 2 a vágólista hibás (javítsd, és futtasd újra).
-- A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak.
+- A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak Ha a yt-dlp 2 percig semmit sem ír (elakadt), a program leállítja, és ugyanígy újrapróbál („nem adott jelet” a kimenetben).
 
 ## 6. Finomítás
 
