@@ -1,0 +1,115 @@
+// Teljes út helyi próbavideóval (internet nélkül). ffmpeg kell a PATH-on: előbb `source skills/youtube-klip/scripts/env.sh`.
+
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { existsSync, statSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+
+const KLIP = fileURLToPath(new URL('../skills/youtube-klip/scripts/klip.mjs', import.meta.url));
+const tmp = Deno.makeTempDirSync({ prefix: 'yk-int-' });
+const OUT = path.join(tmp, 'out'), WORK = path.join(tmp, 'work'), PROF = path.join(tmp, 'profilok');
+const MUNKA = path.join(WORK, 'forras');
+
+function ff(args) {
+  const r = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', '-y', ...args], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+}
+function probe(fajl) {
+  const r = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,duration:stream_disposition=attached_pic', '-of', 'json', fajl], { encoding: 'utf8' });
+  return JSON.parse(r.stdout).streams;
+}
+const ido = (t) => {
+  const ms = Math.round(t * 1000);
+  const p = (x, n = 2) => String(x).padStart(n, '0');
+  return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)}.${p(ms % 1000, 3)}`;
+};
+function klip(vlFajl, ...extra) {
+  return spawnSync(Deno.execPath(), ['run', '-A', KLIP, vlFajl, ...extra], {
+    encoding: 'utf8', env: { ...process.env, OUT, WORK, YK_PROFILOK: PROF },
+  });
+}
+
+// --- előkészítés ---
+ff(['-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=25:duration=60', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=60',
+  '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', path.join(tmp, 'forras.mp4')]);
+ff(['-f', 'lavfi', '-i', 'color=c=red:s=1280x720', '-frames:v', '1', path.join(tmp, 'borito.png')]);
+ff(['-f', 'lavfi', '-i', 'color=c=blue:s=800x800', '-frames:v', '1', path.join(tmp, 'zaro.png')]);
+mkdirSync(path.join(PROF, 'teszt'), { recursive: true });
+copyFileSync(path.join(tmp, 'borito.png'), path.join(PROF, 'teszt', 'borito.png'));
+writeFileSync(path.join(PROF, 'teszt', 'profil.json'), JSON.stringify({
+  nev: 'Teszt Elek', borito: { kep: 'borito.png', mod: 'allokep', hossz: 2 }, nevkiiras: { titulus: 'próbabábu' },
+}));
+mkdirSync(MUNKA, { recursive: true });
+writeFileSync(path.join(MUNKA, 'felvetel.hu.szavak.txt'),
+  Array.from({ length: 120 }, (_, i) => `${ido(i * 0.5)}  szo${i}${i % 8 === 7 ? '.' : ''}`).join('\n') + '\n');
+
+const VL = path.join(tmp, 'vagolista.json');
+writeFileSync(VL, JSON.stringify({
+  forras: 'forras.mp4',
+  profil: 'teszt',
+  klipek: [
+    { nev: 'egyszeru', borito: null, szakaszok: [{ tol: '0:05', ig: '0:15' }] },
+    {
+      nev: 'osszetett', atmenet: 'attunes', szakaszok: [{ tol: 10, ig: 20 }, { tol: 30, ig: 40 }],
+      zaro: { kep: 'zaro.png', hossz: 2 }, felirat: { javitasok: { szo21: 'Javított' } },
+      formatumok: [{ arany: '16:9' }, { arany: '9:16', kozep: 0.3 }, { arany: '1:1', mod: 'elmosott' }],
+    },
+    { nev: 'rausztatott', szakaszok: [{ tol: 40, ig: 50 }], borito: { kep: 'borito.png', mod: 'rausztatva', hossz: 3 }, zaro: { kep: 'zaro.png', mod: 'rausztatva', hossz: 2 } },
+    { nev: 'indexkepes', szakaszok: [{ tol: 50, ig: 55 }], borito: { kep: 'borito.png', mod: 'indexkep' } },
+  ],
+}));
+
+const SZAKASZ = path.join(MUNKA, 'szakaszok', '10.000-20.000.mp4');
+let szakaszIdo = 0;
+
+Deno.test('hibás vágólista: 2-es kód, magyar hibaüzenet, nincs letöltés', () => {
+  const rossz = path.join(tmp, 'rossz.json');
+  writeFileSync(rossz, JSON.stringify({ forras: 'forras.mp4', klipek: [{ nev: 'x', szakaszok: [{ tol: 20, ig: 10 }] }] }));
+  const r = klip(rossz);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /1\. klip, 1\. szakasz: az ig nem lehet korábbi a tolnál/);
+});
+
+Deno.test('előnézet: képek, kész klip nélkül', () => {
+  const r = klip(VL, '--elonezet');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const el = readdirSync(path.join(MUNKA, 'elonezet'));
+  for (const f of ['osszetett_1_eleje.jpg', 'osszetett_2_vege.jpg', 'osszetett_9x16_minta.jpg', 'osszetett_16x9_minta.jpg', 'egyszeru_16x9_minta.jpg']) {
+    assert.ok(el.includes(f), `hiányzik: ${f} (${el.join(', ')})`);
+  }
+  assert.ok(!existsSync(OUT) || readdirSync(OUT).length === 0, 'előnézetben nem készülhet klip');
+  szakaszIdo = statSync(SZAKASZ).mtimeMs;
+});
+
+Deno.test('összeállítás: minden klip és formátum átmegy az ellenőrzésen', () => {
+  const r = klip(VL);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const vart = {
+    'egyszeru.mp4': [1920, 1080, 10],
+    'osszetett.mp4': [1920, 1080, 23.7],
+    'osszetett_9x16.mp4': [1080, 1920, 23.7],
+    'osszetett_1x1.mp4': [1080, 1080, 23.7],
+    'rausztatott.mp4': [1920, 1080, 10],
+    'indexkepes.mp4': [1920, 1080, 5],
+  };
+  for (const [nev, [w, h, hossz]] of Object.entries(vart)) {
+    const s = probe(path.join(OUT, nev));
+    const v = s.find((x) => x.codec_type === 'video' && !x.disposition?.attached_pic);
+    const a = s.find((x) => x.codec_type === 'audio');
+    assert.equal(v.width, w, nev); assert.equal(v.height, h, nev);
+    assert.ok(Math.abs(Number(v.duration) - hossz) <= 0.5, `${nev}: kép ${v.duration}`);
+    assert.ok(Math.abs(Number(a.duration) - hossz) <= 0.5, `${nev}: hang ${a.duration}`);
+  }
+  assert.ok(probe(path.join(OUT, 'indexkepes.mp4')).some((x) => x.disposition?.attached_pic === 1), 'nincs beágyazott előnézeti kép');
+  assert.match(r.stdout, /OK\s+.*osszetett_9x16\.mp4/);
+});
+
+Deno.test('gyorsítótár: az előnézetben letöltött szakaszt nem vágja újra', () => {
+  assert.equal(statSync(SZAKASZ).mtimeMs, szakaszIdo);
+});
+
+Deno.test('takarítás', () => {
+  Deno.removeSync(tmp, { recursive: true });
+});

@@ -1,0 +1,165 @@
+// Vágólista → kész klipek.
+//
+// Futtatás (env.sh után):  deno run -A "$YK_SCRIPTS/klip.mjs" <vagolista.json> [--elonezet]
+//   --elonezet  csak ellenőrző képek a munka/<id>/elonezet/ mappába, klip nem készül
+// Kilépési kód: 0 minden OK, 1 valamelyik klip hibás, 2 hibás bemenet.
+
+import path from 'node:path';
+import os from 'node:os';
+import process from 'node:process';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, readdirSync, rmSync } from 'node:fs';
+import { tervKeszit } from './lib/vagolista.mjs';
+import { idovonal } from './lib/idovonal.mjs';
+import { szakaszLetolt } from './lib/letoltes.mjs';
+import { szavakBeolvas } from './lib/szavak.mjs';
+import { javit, feliratok, assKeszit, alapBetu } from './lib/felirat.mjs';
+import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
+import { videoAdat, loudnormJson, klipEllenoriz } from './lib/ellenorzes.mjs';
+import { futtat } from './lib/futtat.mjs';
+
+function kilep(kod, uzenetek) {
+  for (const u of uzenetek) console.error(u);
+  process.exit(kod);
+}
+
+const argv = process.argv.slice(2);
+const elonezet = argv.includes('--elonezet');
+const vlFajl = argv.find((a) => !a.startsWith('--'));
+if (!vlFajl) kilep(2, ['Használat: deno run -A klip.mjs <vagolista.json> [--elonezet]']);
+const { OUT, WORK } = process.env;
+if (!OUT || !WORK) kilep(2, ['Hiányzik az OUT vagy a WORK: előbb töltsd be az env.sh-t.']);
+
+let vl;
+try {
+  vl = JSON.parse(readFileSync(vlFajl, 'utf8'));
+} catch (e) {
+  kilep(2, [`A vágólista nem olvasható: ${e.message}`]);
+}
+
+let profil = null, profilDir = null;
+if (vl.profil) {
+  profilDir = path.join(process.env.YK_PROFILOK ?? path.join(os.homedir(), '.youtube-klip', 'profilok'), vl.profil);
+  const pf = path.join(profilDir, 'profil.json');
+  if (!existsSync(pf)) kilep(2, [`Nincs ilyen profil: ${vl.profil} (${pf})`]);
+  try {
+    profil = JSON.parse(readFileSync(pf, 'utf8'));
+  } catch (e) {
+    kilep(2, [`A profil nem olvasható: ${e.message}`]);
+  }
+}
+
+const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve(vlFajl)), profil, profilDir });
+if (!terv) kilep(2, ['A vágólista hibás:', ...hibak.map((h) => `  - ${h}`)]);
+
+const munkaDir = path.join(WORK, terv.forras.id);
+for (const d of ['szakaszok', 'naplo', 'elonezet', 'kesz']) mkdirSync(path.join(munkaDir, d), { recursive: true });
+if (!elonezet) mkdirSync(OUT, { recursive: true });
+
+function ffmpeg(args, nev) {
+  const r = futtat('ffmpeg', args, { cwd: munkaDir });
+  writeFileSync(path.join(munkaDir, 'naplo', `${nev}.log`), `ffmpeg ${args.map((a) => JSON.stringify(a)).join(' ')}\n\n${r.hiba}`, 'utf8');
+  if (r.kod !== 0) throw new Error(`ffmpeg-hiba (${nev}), napló: naplo/${nev}.log\n${r.hiba.trim().split('\n').slice(-10).join('\n')}`);
+  return r;
+}
+
+function szavakFajl() {
+  for (const n of ['felvetel.hu-orig.szavak.txt', 'felvetel.hu.szavak.txt']) {
+    if (existsSync(path.join(munkaDir, n))) return path.join(munkaDir, n);
+  }
+  const e = readdirSync(munkaDir).find((n) => n.endsWith('.szavak.txt'));
+  return e ? path.join(munkaDir, e) : null;
+}
+
+let szavak = null;
+function atirat() {
+  if (!szavak) {
+    const sf = szavakFajl();
+    if (!sf) throw new Error('A felirathoz nincs átirat (*.szavak.txt) a munkamappában; előbb a felirat- és átiratlépés kell.');
+    szavak = szavakBeolvas(readFileSync(sf, 'utf8'));
+  }
+  return szavak;
+}
+
+function szakaszKepek(klip, forras, bemenetek, tv, kepek) {
+  const rajz = klip.formatumok.filter((f) => f.mod === 'kivagas')
+    .map((f) => kivagasTeglalap(forras, f))
+    .map((r) => `drawbox=x=${r.x}:y=${r.y}:w=${r.w}:h=${r.h}:color=yellow:t=6`);
+  const vf = [...rajz, 'scale=960:-2'].join(',');
+  bemenetek.szakaszok.forEach((sf, i) => {
+    const L = tv.szakaszok[i].hossz;
+    for (const [nev, t] of [['eleje', Math.min(0.2, L / 2)], ['vege', Math.max(L - 0.2, 0)]]) {
+      const ki = path.join(munkaDir, 'elonezet', `${klip.nev}_${i + 1}_${nev}.jpg`);
+      ffmpeg(['-hide_banner', '-nostats', '-y', '-ss', t.toFixed(3), '-i', sf, '-frames:v', '1', '-vf', vf, ki], `elonezet_${klip.nev}_${i + 1}_${nev}`);
+      kepek.push(ki);
+    }
+  });
+}
+
+function mintaIdo(klip, tv, cuek) {
+  if (klip.nevkiiras) return Math.min(tv.elotag + klip.nevkiiras.tol + 0.6, tv.teljes - 0.1);
+  if (cuek.length) return (cuek[0].kezd + cuek[0].veg) / 2;
+  return Math.min(tv.elotag + 1, tv.teljes - 0.1);
+}
+
+const jelentes = [];
+const kepek = [];
+terv.klipek.forEach((klip, ki) => {
+  try {
+    const tv = idovonal(klip);
+    const bemenetek = { szakaszok: klip.szakaszok.map((s) => szakaszLetolt(terv.forras, s.tol, s.ig, munkaDir, console.log)) };
+    const forras = videoAdat(bemenetek.szakaszok[0]);
+    let mert = null;
+    if (elonezet) szakaszKepek(klip, forras, bemenetek, tv, kepek);
+    else {
+      mert = loudnormJson(ffmpeg(grafKeszit({ klip, bemenetek, mod: 'hang' }), `${klip.nev}_hangmeres`).hiba);
+      if (!mert) throw new Error('A hangmérés nem adott eredményt.');
+    }
+    for (const f0 of klip.formatumok) {
+      const formatum = kimenetMeret(f0, forras);
+      const jel = formatum.utotag || '_16x9';
+      const cuek = klip.felirat ? feliratok(javit(atirat(), klip.felirat.javitasok), tv, formatum.arany) : [];
+      let assFajl = null;
+      if (klip.felirat || klip.nevkiiras) {
+        assFajl = `felirat-${ki}${jel}.ass`;
+        writeFileSync(path.join(munkaDir, assFajl), assKeszit({ cuek, nevkiiras: klip.nevkiiras, tv, formatum, betu: alapBetu() }), 'utf8');
+      }
+      const kozos = { klip, formatum, forras, fps: forras.fps, bemenetek, assFajl };
+      if (elonezet) {
+        const kep = path.join(munkaDir, 'elonezet', `${klip.nev}${jel}_minta.jpg`);
+        ffmpeg(grafKeszit({ ...kozos, mod: 'kep', kepIdo: mintaIdo(klip, tv, cuek), kimenet: kep }), `elonezet_${klip.nev}${jel}`);
+        kepek.push(kep);
+        continue;
+      }
+      const tmp = path.join(munkaDir, 'kesz', `${klip.nev}${formatum.utotag}.mp4`);
+      ffmpeg(grafKeszit({ ...kozos, mod: 'teljes', mert, kimenet: tmp }), `${klip.nev}${jel}`);
+      const e = klipEllenoriz(tmp, tv.teljes);
+      let fajl = tmp;
+      if (e.ok) {
+        fajl = path.join(OUT, path.basename(tmp));
+        rmSync(fajl, { force: true });
+        renameSync(tmp, fajl);
+      }
+      jelentes.push({ fajl, ...e });
+    }
+  } catch (err) {
+    jelentes.push({ fajl: klip.nev, ok: false, hibak: [err.message], adatok: {} });
+  }
+});
+
+console.log('');
+if (elonezet && kepek.length) {
+  console.log('ELŐNÉZET');
+  for (const k of kepek) console.log(`  ${k}`);
+}
+let rossz = 0;
+for (const j of jelentes) {
+  if (j.ok) {
+    const a = j.adatok;
+    console.log(`OK    ${j.fajl}  ${a.video.toFixed(1)} mp  ${a.lufs} LUFS  csúcs ${a.tp} dBTP`);
+  } else {
+    rossz++;
+    console.log(`HIBA  ${j.fajl}`);
+    for (const h of j.hibak) console.log(`      ${h}`);
+  }
+}
+process.exit(rossz ? 1 : 0);
