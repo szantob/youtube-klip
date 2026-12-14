@@ -66,8 +66,10 @@ fi
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/youtube-klip.XXXXXX") || fail "Nem tudok ideiglenes mappát létrehozni."
 trap 'rm -rf "$TMP"' EXIT
 
+# Elakadt átvitelnél (30 mp-ig 20 kB/s alatt) vagy 5 perc után a curl feladja, és a --retry újrapróbálja;
+# különben egy megakadt kapcsolat a Bash időkorlátjáig, üzenet nélkül várna.
 download() { # url cél
-  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "$2" "$1"
+  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --speed-limit 20000 --speed-time 30 --max-time 300 -o "$2" "$1"
 }
 
 # Zipből kibontja a megadott nevű programot a BIN mappába (nem fix útvonalon keresi).
@@ -89,7 +91,7 @@ get_ffbin() { # ffmpeg | ffprobe
     download "$url" "$zip" && install_from_zip "$zip" "$name" && return 0
     sleep 2
   done
-  path=$(curl -fsSL --connect-timeout 20 "https://ffmpeg.martin-riedl.de/" \
+  path=$(curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 --speed-limit 20000 --speed-time 30 --max-time 300 "https://ffmpeg.martin-riedl.de/" \
     | grep -oE "/download/macos/$ARCH_FF/[0-9]+_[0-9][0-9.]*/$name\.zip" | sort -u | sort -t/ -k5 -n | tail -n 1)
   [ -n "$path" ] || return 1
   say "  (tartalék cím: $path)"

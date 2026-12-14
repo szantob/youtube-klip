@@ -55,3 +55,13 @@ Deno.test('telepit-mac.sh: a yt-dlp brew-telepítése a friss formulából (az a
   assert.ok(sorok.length >= 2, `kevés brew-sor: ${sorok.length}`);
   for (const s of sorok) assert.match(s, /env -u HOMEBREW_NO_AUTO_UPDATE brew /, s);
 });
+
+// Elakadt átvitelnél (pl. helyszíni Wi-Fi) a curl magától ne várjon a végtelenségig.
+Deno.test('telepit-mac.sh: minden curl-hívásnak van sebesség- és időkorlátja', () => {
+  const sorok = olvas(MAC).split('\n').filter((s) => /(^|[\s($])curl /.test(s) && !/^\s*#/.test(s));
+  assert.ok(sorok.length >= 2, `kevés curl-sor: ${sorok.length}`);
+  for (const s of sorok) {
+    assert.match(s, /--speed-limit \d+ --speed-time \d+/, s);
+    assert.match(s, /--max-time \d+/, s);
+  }
+});
