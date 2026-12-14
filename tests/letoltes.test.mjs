@@ -19,17 +19,20 @@ Deno.test('szakaszFajl', () => {
 Deno.test('helyi forrás: vágás és gyorsítótár', () => {
   const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
   const src = path.join(dir, 'src.mp4');
-  futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=20',
-    '-f', 'lavfi', '-i', 'sine=duration=20', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', src]);
-  const forras = { tipus: 'helyi', ertek: src, id: 'src' };
-  const f = szakaszLetolt(forras, 5, 12, path.join(dir, 'm'));
-  const h = savHosszak(f);
-  assert.ok(Math.abs(h.video - 7) < 0.2 && Math.abs(h.audio - 7) < 0.2, JSON.stringify(h));
-  const ido = statSync(f).mtimeMs;
-  assert.equal(szakaszLetolt(forras, 5, 12, path.join(dir, 'm')), f);
-  assert.equal(statSync(f).mtimeMs, ido, 'a meglévő jó szakaszt nem szabad újravágni');
-  assert.throws(() => szakaszLetolt(forras, 15, 30, path.join(dir, 'm')), /rövidebb/);
-  Deno.removeSync(dir, { recursive: true });
+  try {
+    futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25:duration=20',
+      '-f', 'lavfi', '-i', 'sine=duration=20', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', src]);
+    const forras = { tipus: 'helyi', ertek: src, id: 'src' };
+    const f = szakaszLetolt(forras, 5, 12, path.join(dir, 'm'));
+    const h = savHosszak(f);
+    assert.ok(Math.abs(h.video - 7) < 0.2 && Math.abs(h.audio - 7) < 0.2, JSON.stringify(h));
+    const ido = statSync(f).mtimeMs;
+    assert.equal(szakaszLetolt(forras, 5, 12, path.join(dir, 'm')), f);
+    assert.equal(statSync(f).mtimeMs, ido, 'a meglévő jó szakaszt nem szabad újravágni');
+    assert.throws(() => szakaszLetolt(forras, 15, 30, path.join(dir, 'm')), /rövidebb/);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
 });
 
 // yt-dlp helyett csonk: a hívásokat rögzíti, a megadott kilépési kóddal és stderr-rel tér vissza,
