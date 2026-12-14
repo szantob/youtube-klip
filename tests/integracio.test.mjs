@@ -149,6 +149,20 @@ Deno.test('integráció', async (t) => {
       rmSync(OUT, { recursive: true });
     });
 
+    await t.step('egy klip hibája a többit nem viszi magával; hiányzó átirat', () => {
+      const WORK2 = path.join(tmp, 'work2');
+      const f = path.join(tmp, 'atiratnelkul.json');
+      writeFileSync(f, JSON.stringify({ forras: 'forras.mp4', klipek: [
+        { nev: 'felir', felirat: true, szakaszok: [{ tol: 0, ig: 2 }] },
+        { nev: 'sima', szakaszok: [{ tol: 0, ig: 2 }] },
+      ] }));
+      const r = klipEnv({ WORK: WORK2 }, f, '--elonezet');
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /HIBA  felir/);
+      assert.match(r.stdout, /nincs átirat/);
+      assert.ok(existsSync(path.join(WORK2, 'forras', 'elonezet', 'sima_1_eleje.jpg')), r.stdout);
+    });
+
     await t.step('előnézet: rövidebb képsáv a szakasznál (zárókocka a kép végéről)', () => {
       ff(['-t', '9.6', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25', '-t', '10', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
         '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', path.join(tmp, 'rovidkep.mp4')]);
