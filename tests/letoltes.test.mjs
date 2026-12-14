@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { statSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { statSync, copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { youtubeHiba, szakaszFajl, szakaszLetolt, folyamat } from '../skills/youtube-klip/scripts/lib/letoltes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
 import { savHosszak, videoAdat } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
@@ -221,6 +221,38 @@ Deno.test('yt-dlp: mp4-re remuxál (a /b tartalék .webm-et is adhat), UTF-8 kim
     assert.doesNotMatch(hiba.message, /\r/);
   } finally {
     cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: ismeretlen hibánál a napló a yt-dlp hibasorát is megmutatja', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'ERROR: [download] network unreachable\n');
+  const naplo = [];
+  try {
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s)));
+    assert.ok(naplo.some((s) => /hibával állt le \(1\).*network unreachable/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('helyi vágás: sikertelen ffmpeg után nem marad .tmp.mp4', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const eredeti = folyamat.futtat;
+  folyamat.futtat = (cmd, args, opts) => {
+    if (cmd !== 'ffmpeg') return eredeti(cmd, args, opts);
+    writeFileSync(args[args.length - 1], 'félbehagyott kimenet');
+    return { kod: 1, ki: '', hiba: 'Conversion failed!\n' };
+  };
+  const m = path.join(dir, 'm');
+  try {
+    assert.throws(() => szakaszLetolt({ tipus: 'helyi', ertek: path.join(dir, 'src.mp4'), id: 'src' }, 5, 12, m), /helyi vágás sikertelen.*Conversion failed/);
+    const maradt = readdirSync(path.join(m, 'szakaszok')).filter((n) => n.endsWith('.tmp.mp4'));
+    assert.deepEqual(maradt, []);
+  } finally {
+    folyamat.futtat = eredeti;
     Deno.removeSync(dir, { recursive: true });
   }
 });

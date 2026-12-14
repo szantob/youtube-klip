@@ -57,7 +57,10 @@ function helyiVagas(forrasFajl, tol, ig, cel) {
   const tmp = cel.replace(/\.mp4$/, '.tmp.mp4');
   const r = folyamat.futtat('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-y', '-ss', String(tol), '-t', String(ig - tol), '-i', forrasFajl,
     '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
-  if (r.kod !== 0) throw new Error(`A helyi vágás sikertelen (${formatIdo(tol)}–${formatIdo(ig)}): ${utolsoSorok(r.hiba)}`);
+  if (r.kod !== 0) {
+    rmSync(tmp, { force: true });
+    throw new Error(`A helyi vágás sikertelen (${formatIdo(tol)}–${formatIdo(ig)}): ${utolsoSorok(r.hiba)}`);
+  }
   if (!jo(tmp, ig - tol)) {
     rmSync(tmp, { force: true });
     throw new Error(`A szakasz rövidebb a vártnál (${formatIdo(tol)}–${formatIdo(ig)}): a forrás vége előtt kell lennie.`);
@@ -80,6 +83,7 @@ function ytSzakasz(url, tol, ig, cel, naplo) {
   }
   const yh = ytHiba(r);
   if (yh) throw new Error(yh);
+  if (r.kod !== 0) naplo(`A yt-dlp hibával állt le (${r.kod}): ${utolsoSorok(r.hiba)}`);
   return r.kod === 0;
 }
 
