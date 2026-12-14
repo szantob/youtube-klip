@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { javit, sorokra, feliratok, assKeszit, alapBetu, MAX_SOR } from '../skills/youtube-klip/scripts/lib/felirat.mjs';
+import { idovonal } from '../skills/youtube-klip/scripts/lib/idovonal.mjs';
+
+const kozel = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+const klip = (o) => ({ atmenet: 'vagas', borito: null, zaro: null, ...o });
+
+Deno.test('javit: egy- és többszavas csere, írásjel marad', () => {
+  const sz = [{ t: 1, w: 'Kovát' }, { t: 2, w: 'Anna.' }, { t: 3, w: 'Kovát,' }, { t: 4, w: 'Kovátné' }];
+  assert.deepEqual(javit(sz, { 'Kovát Anna': 'Kovács Anna', Kovát: 'Kovács' }).map((x) => x.w), ['Kovács Anna.', 'Kovács,', 'Kovátné']);
+  assert.equal(javit(sz, {}).length, 4);
+});
+
+Deno.test('sorokra', () => {
+  assert.deepEqual(sorokra(['egy', 'kettő', 'három'], 9), ['egy kettő', 'három']);
+  assert.deepEqual(sorokra(['hosszúszó'], 3), ['hosszúszó']);
+});
+
+Deno.test('feliratok: borító eltolás, mondatvég, zaj szűrése, szakaszon kívüli szó', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 10, ig: 20 }], borito: { mod: 'allokep', hossz: 3 } }));
+  const sz = [
+    { t: 9, w: 'kívül' }, { t: 10, w: 'Jó' }, { t: 10.5, w: 'estét' }, { t: 11, w: 'kívánok!' },
+    { t: 11.5, w: '>>' }, { t: 12, w: 'Köszönöm' }, { t: 12.5, w: 'szépen.' }, { t: 13, w: '[taps]' },
+  ];
+  const c = feliratok(sz, tv, '16:9');
+  assert.equal(c.length, 2);
+  assert.deepEqual(c[0].sorok, ['Jó estét kívánok!']);
+  kozel(c[0].kezd, 3); kozel(c[0].veg, 5);
+  assert.deepEqual(c[1].sorok, ['Köszönöm szépen.']);
+  kozel(c[1].kezd, 5);
+});
+
+Deno.test('feliratok: második szakasz áttűnéssel eltolva', () => {
+  const tv = idovonal(klip({ atmenet: 'attunes', szakaszok: [{ tol: 10, ig: 20 }, { tol: 30, ig: 40 }] }));
+  const c = feliratok([{ t: 30.5, w: 'Második.' }], tv, '16:9');
+  kozel(c[0].kezd, 10.2);
+});
+
+Deno.test('feliratok: legfeljebb 2 sor és 5 mp', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 60 }] }));
+  const sz = Array.from({ length: 100 }, (_, i) => ({ t: i * 0.3, w: `szó${i}` }));
+  for (const arany of ['16:9', '9:16']) {
+    for (const c of feliratok(sz, tv, arany)) {
+      assert.ok(c.sorok.length <= 2);
+      assert.ok(c.sorok.every((s) => s.length <= MAX_SOR[arany]));
+      assert.ok(c.veg - c.kezd <= 5.3 + 1e-9);
+    }
+  }
+});
+
+Deno.test('assKeszit: fejléc, felirat, névkiírás', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }], borito: { mod: 'allokep', hossz: 3 } }));
+  const ass = assKeszit({
+    cuek: [{ kezd: 3, veg: 5.5, sorok: ['első {sor}', 'második'] }],
+    nevkiiras: { nev: 'Kovács Anna', titulus: 'országgyűlési képviselő', tol: 1, hossz: 5 },
+    tv, formatum: { arany: '9:16', w: 1080, h: 1920 }, betu: 'Arial',
+  });
+  assert.match(ass, /PlayResX: 1080\nPlayResY: 1920/);
+  assert.match(ass, /Style: Felirat,Arial,49,/);
+  assert.match(ass, /Dialogue: 0,0:00:03\.00,0:00:05\.50,Felirat,,0,0,0,,első sor\\Nmásodik/);
+  assert.match(ass, /Dialogue: 1,0:00:04\.00,0:00:09\.00,Nev,,0,0,0,,\{\\fad\(300,300\)\}Kovács Anna\\N\{\\b0\\fs39\}országgyűlési képviselő/);
+});
+
+Deno.test('alapBetu', () => {
+  assert.equal(alapBetu('darwin'), 'Helvetica');
+  assert.equal(alapBetu('win32'), 'Arial');
+});

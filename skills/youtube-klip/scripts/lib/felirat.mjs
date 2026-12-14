@@ -1,0 +1,129 @@
+// Égetett felirat és névkiírás: szóidős átirat → feliratblokkok → ASS.
+
+import process from 'node:process';
+import { assIdo } from './ido.mjs';
+
+export const MAX_SOR = { '16:9': 42, '9:16': 28, '1:1': 28 };
+export const MAX_FELIRAT_HOSSZ = 5;
+const ZAJ = /^(>>|\[.*\])$/;
+const MONDATVEG = /[.?!…]["”»)]*$/;
+const SZUNET = 1.5; // ekkora csend után új felirat kezdődik
+const SZO_MAX = 1.0; // egy szó legfeljebb ennyi ideig "tart"
+
+export function alapBetu(platform = process.platform) {
+  return platform === 'darwin' ? 'Helvetica' : 'Arial';
+}
+
+const kulcs = (w) => w.replace(/[.,!?;:…"„”»«()]+$/u, '');
+
+// Pontos (kis- és nagybetűt megkülönböztető) szósorozat-csere; a hosszabb minta előbb.
+export function javit(szavak, javitasok) {
+  const szabalyok = Object.entries(javitasok)
+    .map(([rossz, jo]) => ({ minta: rossz.split(/\s+/).filter(Boolean), jo }))
+    .filter((sz) => sz.minta.length)
+    .sort((a, b) => b.minta.length - a.minta.length);
+  const ki = [];
+  for (let i = 0; i < szavak.length;) {
+    const sz = szabalyok.find(({ minta }) => minta.every((m, j) => szavak[i + j] && kulcs(szavak[i + j].w) === m));
+    if (sz) {
+      const utolso = szavak[i + sz.minta.length - 1].w;
+      ki.push({ ...szavak[i], w: sz.jo + utolso.slice(kulcs(utolso).length) });
+      i += sz.minta.length;
+    } else {
+      ki.push(szavak[i]);
+      i++;
+    }
+  }
+  return ki;
+}
+
+export function sorokra(szavak, max) {
+  const sorok = [];
+  let sor = '';
+  for (const w of szavak) {
+    if (sor && (sor + ' ' + w).length > max) {
+      sorok.push(sor);
+      sor = w;
+    } else sor = sor ? `${sor} ${w}` : w;
+  }
+  if (sor) sorok.push(sor);
+  return sorok;
+}
+
+export function feliratok(szavak, tv, arany) {
+  const max = MAX_SOR[arany];
+  const lista = [];
+  tv.szakaszok.forEach((s, si) => {
+    const benne = szavak.filter((sz) => sz.t >= s.tol && sz.t < s.ig && !ZAJ.test(sz.w));
+    benne.forEach((sz, i) => {
+      const kov = benne[i + 1];
+      const veg = Math.min(kov ? kov.t : sz.t + 0.6, sz.t + SZO_MAX, s.ig);
+      const eltol = tv.elotag + s.kezd - s.tol;
+      lista.push({ w: sz.w, kezd: sz.t + eltol, veg: veg + eltol, si });
+    });
+  });
+
+  const blokkok = [];
+  let akt = null;
+  for (const sz of lista) {
+    if (akt) {
+      const elso = akt[0], utolso = akt[akt.length - 1];
+      const tul = sorokra([...akt.map((x) => x.w), sz.w], max).length > 2;
+      if (sz.si !== utolso.si || sz.kezd - utolso.veg > SZUNET || tul || sz.veg - elso.kezd > MAX_FELIRAT_HOSSZ) {
+        blokkok.push(akt);
+        akt = null;
+      }
+    }
+    if (!akt) akt = [];
+    akt.push(sz);
+    if (MONDATVEG.test(sz.w)) {
+      blokkok.push(akt);
+      akt = null;
+    }
+  }
+  if (akt) blokkok.push(akt);
+
+  return blokkok.map((b, i) => {
+    const kezd = b[0].kezd;
+    let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
+    if (blokkok[i + 1]) veg = Math.min(veg, blokkok[i + 1][0].kezd);
+    return { kezd, veg, sorok: sorokra(b.map((x) => x.w), max) };
+  });
+}
+
+const tiszta = (s) => s.replace(/[{}\\]/g, '');
+
+export function assKeszit({ cuek, nevkiiras, tv, formatum, betu }) {
+  const { w, h } = formatum;
+  const alap = Math.min(w, h);
+  const fs = Math.round(alap * 0.045);
+  const nevFs = Math.round(alap * 0.05);
+  const titFs = Math.round(alap * 0.036);
+  const oldal = Math.round(w * 0.05);
+  const sorok = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${w}`,
+    `PlayResY: ${h}`,
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Felirat,${betu},${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,${Math.max(2, Math.round(fs / 16))},0,2,${oldal},${oldal},${Math.round(h * 0.06)},1`,
+    `Style: Nev,${betu},${nevFs},&H00FFFFFF,&H00FFFFFF,&H60000000,&H00000000,-1,0,0,0,100,100,0,0,3,${Math.round(nevFs * 0.35)},0,1,${oldal},${oldal},${Math.round(h * 0.2)},1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...cuek.map((c) => `Dialogue: 0,${assIdo(c.kezd)},${assIdo(c.veg)},Felirat,,0,0,0,,${c.sorok.map(tiszta).join('\\N')}`),
+  ];
+  if (nevkiiras) {
+    const kezd = tv.elotag + nevkiiras.tol;
+    const veg = Math.min(kezd + nevkiiras.hossz, tv.elotag + tv.torzs);
+    if (veg > kezd) {
+      const titulus = nevkiiras.titulus ? `\\N{\\b0\\fs${titFs}}${tiszta(nevkiiras.titulus)}` : '';
+      sorok.push(`Dialogue: 1,${assIdo(kezd)},${assIdo(veg)},Nev,,0,0,0,,{\\fad(300,300)}${tiszta(nevkiiras.nev)}${titulus}`);
+    }
+  }
+  return sorok.join('\n') + '\n';
+}
