@@ -1,0 +1,77 @@
+// Szakaszok letöltése: yt-dlp szakaszletöltés újracsatlakozással; csonka eredménynél egy újrapróba,
+// aztán tartalék út (teljes letöltés + helyi vágás). Helyi forrásnál helyi vágás. A jó szakaszt újrahasznosítja.
+
+import path from 'node:path';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { futtat } from './futtat.mjs';
+import { savHosszak, itel } from './ellenorzes.mjs';
+import { formatIdo } from './ido.mjs';
+
+const RECONNECT = 'ffmpeg_i:-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_delay_max 5';
+const FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'];
+const utolsoSorok = (s, n = 3) => s.trim().split('\n').slice(-n).join(' | ');
+
+export function youtubeHiba(stderr) {
+  if (/Sign in to confirm/i.test(stderr)) {
+    return 'A YouTube robotellenőrzést kér. Várj pár percet, és próbáld újra; ha marad, kérdezd meg a felhasználót, használhatók-e a böngésző sütijei (--cookies-from-browser).';
+  }
+  if (/HTTP Error 403|nsig|challenge|Requested format is not available/i.test(stderr)) {
+    return 'A YouTube elutasította a letöltést. Frissítsd a yt-dlp-t (telepítő --frissit / -Frissit), majd próbáld újra.';
+  }
+  return null;
+}
+
+export function szakaszFajl(munkaDir, tol, ig) {
+  return path.join(munkaDir, 'szakaszok', `${tol.toFixed(3)}-${ig.toFixed(3)}.mp4`);
+}
+
+const jo = (fajl, hossz) => existsSync(fajl) && itel(savHosszak(fajl), hossz).length === 0;
+
+function helyiVagas(forrasFajl, tol, ig, cel) {
+  const tmp = cel.replace(/\.mp4$/, '.tmp.mp4');
+  const r = futtat('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-y', '-ss', String(tol), '-t', String(ig - tol), '-i', forrasFajl,
+    '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
+  if (r.kod !== 0) throw new Error(`A helyi vágás sikertelen (${formatIdo(tol)}–${formatIdo(ig)}): ${utolsoSorok(r.hiba)}`);
+  if (!jo(tmp, ig - tol)) {
+    rmSync(tmp, { force: true });
+    throw new Error(`A szakasz rövidebb a vártnál (${formatIdo(tol)}–${formatIdo(ig)}): a forrás vége előtt kell lennie.`);
+  }
+  renameSync(tmp, cel);
+}
+
+function ytSzakasz(url, tol, ig, cel) {
+  const r = futtat('yt-dlp', ['--no-playlist', ...FORMATUM,
+    '--download-sections', `*${formatIdo(tol)}-${formatIdo(ig)}`, '--force-keyframes-at-cuts', '--force-overwrites',
+    '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url]);
+  const yh = youtubeHiba(r.hiba);
+  if (yh) throw new Error(yh);
+  return r.kod === 0;
+}
+
+function ytTeljes(url, munkaDir) {
+  const cel = path.join(munkaDir, 'teljes.mp4');
+  if (existsSync(cel)) return cel;
+  const r = futtat('yt-dlp', ['--no-playlist', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url]);
+  const yh = youtubeHiba(r.hiba);
+  if (yh) throw new Error(yh);
+  if (r.kod !== 0 || !existsSync(cel)) throw new Error(`A teljes letöltés sikertelen: ${utolsoSorok(r.hiba)}`);
+  return cel;
+}
+
+export function szakaszLetolt(forras, tol, ig, munkaDir, naplo = () => {}) {
+  mkdirSync(path.join(munkaDir, 'szakaszok'), { recursive: true });
+  const cel = szakaszFajl(munkaDir, tol, ig);
+  if (jo(cel, ig - tol)) return cel;
+  if (forras.tipus === 'helyi') {
+    helyiVagas(forras.ertek, tol, ig, cel);
+    return cel;
+  }
+  for (let probal = 1; probal <= 2; probal++) {
+    naplo(`Szakasz letöltése (${probal}. próba): ${formatIdo(tol)}–${formatIdo(ig)}`);
+    if (ytSzakasz(forras.ertek, tol, ig, cel) && jo(cel, ig - tol)) return cel;
+  }
+  naplo('A szakaszletöltés csonka maradt; tartalék út: teljes letöltés és helyi vágás (ez hosszabb ideig tart).');
+  rmSync(cel, { force: true });
+  helyiVagas(ytTeljes(forras.ertek, munkaDir), tol, ig, cel);
+  return cel;
+}
