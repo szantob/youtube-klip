@@ -35,7 +35,9 @@ export function youtubeId(url) {
   return id && ID_MINTA.test(id) ? id : null;
 }
 
-export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, letezik = existsSync } = {}) {
+// profilok: { <azonosító>: { adat: <profil.json tartalma>, dir: <a profil mappája> } } – a hívó tölti be.
+// A klip profilja: a klip saját "profil" mezője (null = nincs), különben a felső szintű "profil".
+export function tervKeszit(vl, { vagolistaDir, profilok = {}, letezik = existsSync } = {}) {
   const hibak = [];
   const hiba = (hely, uzenet) => hibak.push(hely ? `${hely}: ${uzenet}` : uzenet);
   if (!vl || typeof vl !== 'object' || Array.isArray(vl)) return { terv: null, hibak: ['A vágólista nem JSON-objektum.'] };
@@ -63,10 +65,24 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
   const klipek = vl.klipek.map((k, ki) => klipTerv(k, `${ki + 1}. klip`));
   return { terv: hibak.length ? null : { forras, klipek }, hibak };
 
+  function klipProfil(k, hely) {
+    const pid = Object.hasOwn(k, 'profil') ? k.profil : (vl.profil ?? null);
+    if (pid === null) return null;
+    if (typeof pid !== 'string') {
+      hiba(hely, 'a profil egy profilazonosító (szöveg) vagy null legyen');
+      return null;
+    }
+    if (!Object.hasOwn(profilok, pid)) {
+      hiba(hely, `ismeretlen profil: ${pid}`);
+      return null;
+    }
+    return profilok[pid];
+  }
+
   // klip mezője felülírja a profilét; a null kikapcsolja
-  function mezo(k, kulcs) {
-    if (Object.prototype.hasOwnProperty.call(k, kulcs)) return { ertek: k[kulcs], dir: vagolistaDir };
-    if (profil && Object.prototype.hasOwnProperty.call(profil, kulcs)) return { ertek: profil[kulcs], dir: profilDir };
+  function mezo(k, p, kulcs) {
+    if (Object.hasOwn(k, kulcs)) return { ertek: k[kulcs], dir: vagolistaDir };
+    if (p?.adat && Object.hasOwn(p.adat, kulcs)) return { ertek: p.adat[kulcs], dir: p.dir };
     return { ertek: undefined, dir: null };
   }
 
@@ -75,6 +91,7 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
       hiba(hely, 'nem objektum');
       return null;
     }
+    const p = klipProfil(k, hely);
     const nev = k.nev;
     let nevRendben = false;
     if (typeof nev !== 'string' || !nev.trim()) hiba(hely, 'hiányzik a nev');
@@ -105,14 +122,14 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     const atfedes = atmenet === 'attunes' ? ATTUNES : 0;
     const torzs = szakaszok.reduce((a, s) => a + s.ig - s.tol, 0) - Math.max(0, szakaszok.length - 1) * atfedes;
 
-    const borito = kepBeallitas(mezo(k, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs);
-    const zaro = kepBeallitas(mezo(k, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs);
+    const borito = kepBeallitas(mezo(k, p, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs);
+    const zaro = kepBeallitas(mezo(k, p, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs);
     if (borito?.mod === 'rausztatva' && zaro?.mod === 'rausztatva' && borito.hossz + zaro.hossz > torzs) {
       hiba(hely, 'a ráúsztatott borító és zárókép együtt hosszabb a klipnél');
     }
-    const nevkiiras = nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`, torzs);
-    const felirat = feliratBeallitas(mezo(k, 'felirat'), `${hely}, felirat`);
-    const formatumok = formatumBeallitas(mezo(k, 'formatumok'), `${hely}, formatumok`);
+    const nevkiiras = nevBeallitas(mezo(k, p, 'nevkiiras'), `${hely}, nevkiiras`, torzs, p?.adat?.nev);
+    const felirat = feliratBeallitas(mezo(k, p, 'felirat'), `${hely}, felirat`);
+    const formatumok = formatumBeallitas(mezo(k, p, 'formatumok'), `${hely}, formatumok`);
     if (nevRendben) {
       for (const f of formatumok) {
         const fajlnev = `${nev}${f.utotag}.mp4`;
@@ -161,13 +178,13 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     return { kep, mod, hossz };
   }
 
-  function nevBeallitas({ ertek }, hely, torzs) {
+  function nevBeallitas({ ertek }, hely, torzs, profilNev) {
     if (ertek === undefined || ertek === null) return null;
     if (typeof ertek !== 'object') {
       hiba(hely, 'nem objektum');
       return null;
     }
-    const nev = ertek.nev ?? profil?.nev;
+    const nev = ertek.nev ?? profilNev;
     if (typeof nev !== 'string' || !nev.trim()) {
       hiba(hely, 'hiányzik a nev');
       return null;

@@ -77,6 +77,25 @@ Deno.test('integráció', async (t) => {
       assert.ok(!existsSync(path.join(MUNKA, 'szakaszok')), 'hibás vágólistánál nem indulhat letöltés');
     });
 
+    // olcsó futások, letöltés nélkül: egy vágólista a megadott felső szintű mezőkkel és egy klippel
+    const rovid = (nev, extra, klipExtra = {}) => {
+      const f = path.join(tmp, `${nev}.json`);
+      writeFileSync(f, JSON.stringify({ forras: 'forras.mp4', ...extra, klipek: [{ nev: 'x', szakaszok: [{ tol: 0, ig: 2 }], ...klipExtra }] }));
+      return f;
+    };
+
+    await t.step('profil: érvénytelen azonosító és hiányzó profil → 2-es kód', () => {
+      for (const [extra, klipExtra] of [[{ profil: 5 }, {}], [{ profil: '../x' }, {}], [{}, { profil: '..\\teszt' }]]) {
+        const r = klip(rovid('profilrossz', extra, klipExtra));
+        assert.equal(r.status, 2, JSON.stringify(extra) + r.stdout + r.stderr);
+        assert.match(r.stderr, /Érvénytelen profilazonosító/);
+      }
+      const r = klip(rovid('profilnincs', { profil: 'nincs-ilyen' }));
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /Nincs ilyen profil: nincs-ilyen/);
+      assert.ok(!existsSync(path.join(MUNKA, 'szakaszok')), 'profilhibánál nem indulhat letöltés');
+    });
+
     await t.step('előnézet: képek, kész klip nélkül', () => {
       const r = klip(VL, '--elonezet');
       assert.equal(r.status, 0, r.stdout + r.stderr);

@@ -76,7 +76,8 @@ A `.szavak.txt`-ből:
 | Mező | Jelentés |
 |---|---|
 | `forras` | a YouTube-link (vagy helyi videófájl útvonala) |
-| `profil` | opcionális profilazonosító (lásd Profilok) |
+| `profil` | opcionális profilazonosító (lásd Profilok): **minden** klipre érvényes, amelyiknek nincs saját `profil` mezője |
+| `klipek[].profil` | a klip saját profilja; `null` = ennek a klipnek nincs profilja |
 | `klipek[].nev` | fájlnév kiterjesztés nélkül, pl. `Kovacs_Anna`; tilos: `/ \ : * ? " < > |` |
 | `klipek[].szakaszok` | `[{ "tol": "2:57:11.4", "ig": "2:58:12.0" }, …]` |
 | `klipek[].atmenet` | `vagas` (alap) vagy `attunes` (0,3 mp) |
@@ -166,7 +167,7 @@ cp "<a felhasználó borítóképe>" "$P/borito.png"
 }
 ```
 
-Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”), írd a vágólistába a `"profil": "kovacs-anna"` sort. A meglévő profilok: `ls ~/.youtube-klip/profilok`.
+Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”), írd a vágólistába a `"profil": "kovacs-anna"` sort. Kötegelt listában (több felszólaló) a profilt **a klipbe** írd (`klipek[].profil`), különben a profilos személy neve és borítója minden klipre rákerül. A meglévő profilok: `ls ~/.youtube-klip/profilok`.
 
 ## Hibák
 

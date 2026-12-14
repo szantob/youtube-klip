@@ -120,15 +120,44 @@ Deno.test('profil: alapértékek, a klip felülírja, null kikapcsol', () => {
     nevkiiras: { titulus: 'országgyűlési képviselő' },
     formatumok: [{ arany: '9:16' }],
   };
-  const o = { ...opt, profil, profilDir: path.resolve('/p') };
-  const { terv } = tervKeszit(egy({}), o);
+  const o = { ...opt, profilok: { kovacs: { adat: profil, dir: path.resolve('/p') } } };
+  const { terv } = tervKeszit(egy({}, { profil: 'kovacs' }), o);
   const k = terv.klipek[0];
   assert.equal(k.borito.kep, path.resolve('/p', 'borito.png'));
   assert.deepEqual(k.nevkiiras, { nev: 'Kovács Anna', titulus: 'országgyűlési képviselő', tol: 1, hossz: 5 });
   assert.equal(k.formatumok[0].arany, '9:16');
-  const k2 = tervKeszit(egy({ borito: null, formatumok: [{ arany: '16:9' }] }), o).terv.klipek[0];
+  const k2 = tervKeszit(egy({ borito: null, formatumok: [{ arany: '16:9' }] }, { profil: 'kovacs' }), o).terv.klipek[0];
   assert.equal(k2.borito, null);
   assert.equal(k2.formatumok[0].arany, '16:9');
+});
+
+Deno.test('profil klipenként: a klip saját profilja, a felső szintű csak alapérték, null = nincs profil', () => {
+  const kovacs = { adat: { nev: 'Kovács Anna', nevkiiras: { titulus: 'képviselő' }, borito: { kep: 'b.png' } }, dir: path.resolve('/p/kovacs') };
+  const o = { ...opt, profilok: { kovacs } };
+  const sz = [{ tol: 0, ig: 10 }];
+  // felső szintű profil nélkül: csak a Kovacs-klip kapja meg
+  const t1 = tervKeszit({ forras: URL1, klipek: [
+    { nev: 'Kovacs', profil: 'kovacs', szakaszok: sz },
+    { nev: 'Kiss_Anna', szakaszok: sz },
+  ] }, o);
+  assert.deepEqual(t1.hibak, []);
+  const [v, k] = t1.terv.klipek;
+  assert.deepEqual(v.nevkiiras, { nev: 'Kovács Anna', titulus: 'képviselő', tol: 1, hossz: 5 });
+  assert.equal(v.borito.kep, path.resolve('/p/kovacs', 'b.png'));
+  assert.equal(k.nevkiiras, null);
+  assert.equal(k.borito, null);
+  // felső szintű profil + egy klip "profil": null → annak nincs profilja
+  const t2 = tervKeszit({ forras: URL1, profil: 'kovacs', klipek: [
+    { nev: 'Kovacs', szakaszok: sz },
+    { nev: 'Kiss_Anna', profil: null, szakaszok: sz, nevkiiras: { nev: 'Kiss Anna' } },
+  ] }, o);
+  assert.deepEqual(t2.hibak, []);
+  assert.equal(t2.terv.klipek[0].nevkiiras.nev, 'Kovács Anna');
+  assert.deepEqual(t2.terv.klipek[1].nevkiiras, { nev: 'Kiss Anna', titulus: '', tol: 1, hossz: 5 });
+  assert.equal(t2.terv.klipek[1].borito, null);
+  // be nem töltött profil
+  hibaval(egy({ profil: 'nincs' }), 'ismeretlen profil: nincs', o);
+  hibaval(egy({ profil: 5 }), 'a profil', o);
 });
 
 Deno.test('kimeneti fájlnév-ütközés (kis- és nagybetűtől függetlenül)', () => {

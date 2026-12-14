@@ -36,19 +36,31 @@ try {
   kilep(2, [`A vágólista nem olvasható: ${e.message}`]);
 }
 
-let profil = null, profilDir = null;
-if (vl.profil) {
-  profilDir = path.join(process.env.YK_PROFILOK ?? path.join(os.homedir(), '.youtube-klip', 'profilok'), vl.profil);
-  const pf = path.join(profilDir, 'profil.json');
-  if (!existsSync(pf)) kilep(2, [`Nincs ilyen profil: ${vl.profil} (${pf})`]);
+// Profilok: a felső szintű "profil" és a klipek saját "profil" mezője; mindegyiket egyszer töltjük be.
+// Az azonosító mappanév a profilok alatt, ezért csak betű, szám, pont, _ és - lehet benne.
+const PROFIL_MINTA = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const profilIdk = new Set();
+for (const [hely, x] of [['profil', vl?.profil], ...(Array.isArray(vl?.klipek) ? vl.klipek : [])
+  .map((k, i) => [`${i + 1}. klip, profil`, k && typeof k === 'object' ? k.profil : undefined])]) {
+  if (x === undefined || x === null) continue;
+  if (typeof x !== 'string' || !PROFIL_MINTA.test(x) || x.includes('..')) {
+    kilep(2, [`Érvénytelen profilazonosító (${hely}): ${JSON.stringify(x)} – ékezet nélküli, kötőjeles név kell, pl. "kovacs-anna".`]);
+  }
+  profilIdk.add(x);
+}
+const profilok = {};
+for (const id of profilIdk) {
+  const dir = path.join(process.env.YK_PROFILOK ?? path.join(os.homedir(), '.youtube-klip', 'profilok'), id);
+  const pf = path.join(dir, 'profil.json');
+  if (!existsSync(pf)) kilep(2, [`Nincs ilyen profil: ${id} (${pf})`]);
   try {
-    profil = JSON.parse(readFileSync(pf, 'utf8'));
+    profilok[id] = { adat: JSON.parse(readFileSync(pf, 'utf8')), dir };
   } catch (e) {
     kilep(2, [`A profil nem olvasható: ${e.message}`]);
   }
 }
 
-const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve(vlFajl)), profil, profilDir });
+const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve(vlFajl)), profilok });
 if (!terv) kilep(2, ['A vágólista hibás:', ...hibak.map((h) => `  - ${h}`)]);
 
 // Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
