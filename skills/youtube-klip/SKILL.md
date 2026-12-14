@@ -62,12 +62,13 @@ A `.szavak.txt`-ből:
 - **kezdet** = a felszólaló első szava − 0,25 mp, de legalább 0,5 mp-cel az előző beszélő utolsó szava után;
 - **vég** = az utolsó szava + kb. 1 mp, de legalább 0,1 mp-cel a következő beszélő első szava előtt;
 - **taps nélkül.** A felirat ±1–2 mp pontos.
+- Az `ig` ne legyen későbbi a videó hosszánál (a `cim.txt`-ben a `|` utáni érték): a videó vége utáni szakaszra a `klip.mjs` letöltés előtt 2-es kóddal megáll.
 
 **Legütősebb rész** („a legjobb fél perc”): olvasd el a felszólaló szövegét a `.sorok.txt`-ből, és válassz 30–60 mp-et, ami önmagában érthető, mondat elején kezdődik és mondat végén ér véget, és a legerősebb állítást, konkrét ígéretet vagy kérdést tartalmazza. Adj 1–2 változatot egy-egy mondatos indoklással.
 
 **Több rész egy klipbe** (kérdés + válasz, közbeszólás kihagyása): több `szakasz` egy klipben; ha a vágás zavaró, `"atmenet": "attunes"`.
 
-**Kötegelt kérés** („minden hozzászólást külön”): a fordulólistából gyűjtsd ki a felszólalásokat, és egy vágólistába tedd őket, klipenként egy-egy elemmel.
+**Kötegelt kérés** („minden hozzászólást külön”): a fordulólistából gyűjtsd ki a felszólalásokat, és egy vágólistába tedd őket, klipenként egy-egy elemmel. Ha a köteg felszólalói közül csak egynek (vagy csak néhánynak) van profilja, a `profil` **a klip** mezőjébe kerüljön (`klipek[].profil`), ne felülre: a felső szintű `profil` a lista minden klipjére érvényes.
 
 ## 4. Vágólista és előnézet
 
@@ -88,10 +89,11 @@ A `.szavak.txt`-ből:
 | `klipek[].formatumok` | `[{ "arany": "16:9" }, { "arany": "9:16", "kozep": 0.42 }, { "arany": "1:1", "mod": "elmosott" }]` |
 
 - Hiányzó mező = az a kiegészítő nincs. A hangerő mindig −16 LUFS.
-- Profilnál a klip `borito`/`zaro`/`nevkiiras`/`felirat` objektuma a profiléval összefésülődik: elég a módosított kulcs (pl. `"nevkiiras": { "tol": 3 }` megtartja a profil titulusát); `null` kikapcsolja. A `formatumok` lista egészben cserélődik.
+- **Név:** a `nev` tartalmazzon a videóra jellemző elemet (dátum vagy helyszín, pl. `Kovacs_Anna_2026-12-forum`), mert a Kivagasok mappa minden videónak közös: egy másik videó azonos nevű klipjét a program nem írja felül, hanem 2-es kóddal megáll.
+- Profilnál a klip objektummezői (`borito`, `zaro`, `nevkiiras`) a profiléval összefésülődnek: amit a klip megad, az felülír, a többi a profilból jön (pl. `"nevkiiras": { "tol": 3 }` megtartja a profil titulusát); `null` kikapcsolja. A `felirat.javitasok` is összefésülődik (a klipé a profiléhoz adódik); `"felirat": true` a profil javításait használja. A `formatumok` lista egészben cserélődik: ha a profil két formátumából egyet módosítasz, mindkettőt írd ki.
 - **Borító és zárókép csak akkor**, ha a felhasználó kéri, vagy a profil tartalmazza. **Ne kérdezz rá, ne ajánld fel.** Ha csak „borítóval” a kérés: `allokep`, 3 mp. Ha a profilban van, de most nem kell: `"borito": null`.
 - **Felirat-javítások:** a `.sorok.txt`-ben a klip szakaszait átfutva gyűjtsd ki az elírt neveket és szavakat (pontos egyezés, kis- és nagybetű számít).
-- **Álló és négyzetes formátum:** a `kozep` a kivágás közepe a kép szélességében (0–1). Becsüld meg az első előnézeti képről, hol áll a beszélő; ha mozog vagy több ember kell, `"mod": "elmosott"`.
+- **Álló és négyzetes formátum:** a `kozep` a kivágás közepe a kép szélességében (0–1). Becsüld meg az első előnézeti képről, hol áll a beszélő; ha mozog vagy több ember kell, `"mod": "elmosott"`. A `mod` értékei: `illeszt` (a teljes kép fekete sávokkal; a 16:9 alapja) | `kivagas` (a 9:16 és az 1:1 alapja) | `elmosott` (a teljes kép elmosott, kitöltő háttér előtt).
 
 Előnézet. Az előnézet tölti le a szakaszokat (kb. 0,5–0,6 mp letöltés a videó minden másodpercére). **Mindig `timeout: 600000`-rel futtasd**; ha több klip van, vagy az új (még le nem töltött) anyag 2 percnél hosszabb, **háttérben** (`run_in_background`), és várd meg a végét; addig szólj a felhasználónak, hogy letölt. Ha egy futás megszakadt, ne indítsd újra előtérben, hanem háttérben.
 
@@ -118,7 +120,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 - **Mindig `timeout: 600000`-rel futtasd.** Háttérben (`run_in_background`) fusson, és várd meg a végét, ha egynél több klip vagy egynél több formátum van, vagy az anyag 2 percnél hosszabb; szólj, hogy dolgozik. Ha egy futás megszakadt, ne indítsd újra előtérben, hanem háttérben.
 - A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok (formátumonként; egy formátum hibája a többit nem állítja meg). A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
 - Kilépési kód: 0 minden OK, 1 valamelyik hibás, 2 a vágólista hibás (javítsd, és futtasd újra).
-- A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak Ha a yt-dlp 2 percig semmit sem ír (elakadt), a program leállítja, és ugyanígy újrapróbál („nem adott jelet” a kimenetben).
+- A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak. Ha a letöltés 2 percig nem halad (vagy a szakasz hosszához képest túl sokáig tart), a program leállítja és újrapróbál („nem adott jelet” / „nem végzett” a kimenetben).
 
 ## 6. Finomítás
 
@@ -130,7 +132,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 | „vedd ki a közbeszólást” | a szakasz kettévágása, `"atmenet": "attunes"` |
 | „nagyobb/kisebb legyen a felirat” | jelenleg nem állítható; mondd meg |
 
-Újrafuttatáskor a már letöltött szakaszok nem töltődnek le újra, a kész fájl felülíródik (csak az, amelyiket ugyanennek a videónak a vágólistája készítette; más videó azonos nevű klipjénél a program 2-es kóddal megáll).
+Újrafuttatáskor: ha a módosított szakasz egy már letöltött szakaszon belül van (vagy megvan a teljes videó), a program helyben vágja, nem tölti le újra; ha túlnyúlik rajta (pl. az `ig` későbbre kerül), az egész szakasz újra letöltődik: ilyenkor futtasd háttérben. A kész fájl felülíródik (csak az, amelyiket ugyanennek a videónak a vágólistája készítette; más videó azonos nevű klipjénél a program 2-es kóddal megáll).
 
 ## 7. Átadás
 
@@ -183,7 +185,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
 | „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való” (kilépési kód 2) | egy másik videóból már készült ilyen nevű klip: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
-| „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra (a klip többi formátuma ettől még elkészült) |
+| „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra; az új, ellenőrzött változat addig az üzenetben jelzett helyen van (a klip többi formátuma ettől még elkészült) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |
 | „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`), majd újra; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |
