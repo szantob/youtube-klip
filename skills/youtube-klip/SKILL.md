@@ -171,7 +171,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | `HIÁNYZIK: …` | telepítő |
 | `No supported JavaScript runtime` | hiányzik a deno, vagy nincs betöltve az env.sh → telepítő |
 | „A YouTube elutasította a letöltést” (403, nsig, challenge) | Mac `bash "<SKILL>/scripts/telepit-mac.sh" --frissit`, Windows `… telepit-windows.ps1 -Frissit` |
-| „A YouTube robotellenőrzést kér” | várj pár percet; ha marad, kérdezd meg, használhatod-e a böngésző sütijeit (`--cookies-from-browser firefox` / `chrome` / `edge`) |
+| „A YouTube robotellenőrzést kér” | várj pár percet, és próbáld újra; ha marad, lásd lent: **Böngészősütik** |
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
@@ -179,3 +179,27 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`), majd újra; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |
 | Windows: `Lakoss�gi f�rum` a kiírt címben | nincs betöltve az env.sh |
 | macOS: „nem nyitható meg, mert a fejlesztő nem ellenőrizhető” | `xattr -dr com.apple.quarantine ~/.youtube-klip/bin`, majd újra |
+
+### Böngészősütik (ha a YouTube robotellenőrzést kér)
+
+A `klip.mjs` a yt-dlp-t maga indítja, parancssori kapcsolót nem lehet neki átadni. A yt-dlp viszont minden indításkor beolvassa a felhasználói beállítófájlját, ezért a sütik ide kerülnek.
+
+1. **Előbb kérdezd meg a felhasználót**, használhatod-e a böngészője sütijeit (a yt-dlp így a bejelentkezett YouTube-ot látja), és melyik böngészőt használja.
+2. Böngésző: macOS-en **Chrome** vagy **Firefox** (a Safari sütijeihez a terminálnak „Teljes lemezhozzáférés” kellene). Chrome-nál macOS **kulcskarika-jelszót kér** („yt-dlp hozzá szeretne férni a Chrome Safe Storage kulcshoz”): szólj előre, hogy ezt a felhasználónak kell jóváhagynia (Engedélyezés / Mindig engedélyez). Windowson **Firefox** (a Chrome és az Edge sütijeit a yt-dlp ott jellemzően nem tudja kiolvasni).
+3. Írd be a sort a beállítófájlba (ha a fájl már létezik, a meglévő sorok maradjanak):
+
+```bash
+source "<SKILL>/scripts/env.sh"
+if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; else C="$(cygpath "$APPDATA")/yt-dlp/config.txt"; fi
+mkdir -p "$(dirname "$C")"; echo '--cookies-from-browser chrome' >> "$C"; cat "$C"
+```
+
+(Windowson `chrome` helyett `firefox`.) Aztán futtasd újra a megszakadt lépést.
+
+4. A munka végén kérdezd meg, maradjon-e a beállítás. Ha nem kell, töröld a sort (a fájl többi sora maradjon):
+
+```bash
+source "<SKILL>/scripts/env.sh"
+if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; else C="$(cygpath "$APPDATA")/yt-dlp/config.txt"; fi
+grep -v '^--cookies-from-browser' "$C" > "$C.uj"; mv "$C.uj" "$C"; cat "$C"
+```
