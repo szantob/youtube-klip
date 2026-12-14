@@ -9,10 +9,14 @@ import { savHosszak, itel } from './ellenorzes.mjs';
 import { formatIdo } from './ido.mjs';
 
 const RECONNECT = 'ffmpeg_i:-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_delay_max 5';
-const FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'];
+// A spawnSync-ből hívott yt-dlp megkerüli az env.sh függvényét, ezért az --encoding utf-8 itt is kell
+// (Windowson csőbe írva különben a konzol kódlapját használná, és elrontaná az ékezeteket).
+const YT_ALAP = ['--no-playlist', '--newline', '--encoding', 'utf-8'];
+// A '/b' egyfájlos tartalék .webm-et is adhat: a --remux-video mp4 miatt a fájl mindig <név>.mp4.
+const FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4', '--remux-video', 'mp4'];
 // Szakaszletöltésnél a YouTube DASH-formátumai (pl. 137+140) az ffmpeg-gel gyakran végtelenül állnak;
 // az azonos felbontású és kódolású HLS (m3u8, pl. 270+234) megbízható. Ha nincs HLS, a sorrend a többire esik.
-const SZAKASZ_FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,proto:m3u8,acodec:aac', '--merge-output-format', 'mp4'];
+const SZAKASZ_FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,proto:m3u8,acodec:aac', '--merge-output-format', 'mp4', '--remux-video', 'mp4'];
 // Csendfigyelő: ha a yt-dlp ennyi másodpercig semmit sem ír, leállítjuk (YK_CSEND_MP felülírja).
 // A teljes letöltésnél az összefűzés hosszan néma lehet, ezért ott bővebb a keret.
 const csendMp = (alap) => Number(process.env.YK_CSEND_MP) > 0 ? Number(process.env.YK_CSEND_MP) : alap;
@@ -21,7 +25,7 @@ const SZAKASZ_CSEND = 120, TELJES_CSEND = 600;
 // a hossz 20-szorosa; a teljes letöltésnél 4 óra.
 const szakaszMaxMp = (hossz) => Math.max(600, Math.ceil(20 * hossz));
 const TELJES_MAX = 4 * 3600;
-const utolsoSorok = (s, n = 3) => s.trim().split('\n').slice(-n).join(' | ');
+const utolsoSorok = (s, n = 3) => s.trim().split(/\r?\n/).slice(-n).join(' | ');
 
 // A külső programokat ezen át indítja; a tesztek a yt-dlp helyére csonkot tehetnek.
 export const folyamat = { futtat };
@@ -63,7 +67,7 @@ function helyiVagas(forrasFajl, tol, ig, cel) {
 
 function ytSzakasz(url, tol, ig, cel, naplo) {
   const mp = csendMp(SZAKASZ_CSEND), maxMp = szakaszMaxMp(ig - tol);
-  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...SZAKASZ_FORMATUM,
+  const r = folyamat.futtat('yt-dlp', [...YT_ALAP, ...SZAKASZ_FORMATUM,
     '--download-sections', `*${formatIdo(tol)}-${formatIdo(ig)}`, '--force-keyframes-at-cuts', '--force-overwrites',
     '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url], { csendMp: mp, maxMp });
   if (r.csend) {
@@ -83,7 +87,7 @@ function ytTeljes(url, munkaDir) {
   const cel = path.join(munkaDir, 'teljes.mp4');
   if (existsSync(cel)) return cel;
   const mp = csendMp(TELJES_CSEND);
-  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url], { csendMp: mp, maxMp: TELJES_MAX });
+  const r = folyamat.futtat('yt-dlp', [...YT_ALAP, ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url], { csendMp: mp, maxMp: TELJES_MAX });
   if (r.csend) throw new Error(`A teljes letöltés elakadt: a yt-dlp ${mp} mp óta nem adott jelet, leállítottam. Próbáld újra később.`);
   if (r.tullepes) throw new Error(`A teljes letöltés elakadt: a yt-dlp ${TELJES_MAX / 3600} óra alatt sem végzett, leállítottam. Próbáld újra később.`);
   const yh = ytHiba(r);

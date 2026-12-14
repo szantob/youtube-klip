@@ -198,3 +198,29 @@ Deno.test('gyorsítótár: feljegyzés (forras.json) nélküli régi munkamappa 
     Deno.removeSync(dir, { recursive: true });
   }
 });
+
+Deno.test('yt-dlp: mp4-re remuxál (a /b tartalék .webm-et is adhat), UTF-8 kimenet, a hibaüzenetben nincs \\r', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'ERROR: elso sor\r\nERROR: masodik sor\r\n');
+  try {
+    let hiba = null;
+    try {
+      szakaszLetolt(YT, 5, 12, path.join(dir, 'm'));
+    } catch (e) {
+      hiba = e;
+    }
+    assert.ok(hiba, 'hibát kellett volna dobnia');
+    assert.equal(cs.hivasok.length, 3);
+    const par = (args, a, b) => args.some((x, i) => x === a && args[i + 1] === b);
+    for (const args of cs.hivasok) {
+      assert.ok(par(args, '--remux-video', 'mp4'), args.join(' '));
+      assert.ok(par(args, '--encoding', 'utf-8'), args.join(' '));
+    }
+    assert.ok(!cs.hivasok[2].includes('--download-sections'), 'a harmadik hívás a teljes letöltés');
+    assert.match(hiba.message, /A teljes letöltés sikertelen: ERROR: elso sor \| ERROR: masodik sor$/);
+    assert.doesNotMatch(hiba.message, /\r/);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
