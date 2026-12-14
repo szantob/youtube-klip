@@ -9,6 +9,7 @@ const ZAJ = /^(>>|\[.*\])$/;
 const MONDATVEG = /[.?!…]["”»)]*$/;
 const SZUNET = 1.5; // ekkora csend után új felirat kezdődik
 const SZO_MAX = 1.0; // egy szó legfeljebb ennyi ideig "tart"
+const FELIRAT_MIN = 0.5; // egy felirat legalább ennyi ideig látszik
 
 export function alapBetu(platform = process.platform) {
   return platform === 'darwin' ? 'Helvetica' : 'Arial';
@@ -83,10 +84,15 @@ export function feliratok(szavak, tv, arany) {
   }
   if (akt) blokkok.push(akt);
 
+  // Áttűnésnél a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a következő
+  // felirat kezdete megelőzheti az előzőét. A felirat ezért legalább FELIRAT_MIN ideig látszik, a következő
+  // pedig legkorábban az előző végén kezdődik: nincs fordított (eldobott) vagy egymásra lógó felirat.
+  let elozoVeg = -Infinity;
   return blokkok.map((b, i) => {
-    const kezd = b[0].kezd;
+    const kezd = Math.max(b[0].kezd, elozoVeg);
     let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
-    if (blokkok[i + 1]) veg = Math.min(veg, blokkok[i + 1][0].kezd);
+    if (blokkok[i + 1]) veg = Math.min(veg, Math.max(blokkok[i + 1][0].kezd, kezd + FELIRAT_MIN));
+    elozoVeg = veg;
     return { kezd, veg, sorok: sorokra(b.map((x) => x.w), max) };
   });
 }
