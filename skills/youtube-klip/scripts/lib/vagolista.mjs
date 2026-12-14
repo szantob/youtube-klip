@@ -1,0 +1,204 @@
+// Vágólista → ellenőrzött, kitöltött terv. Tiszta függvény; a fájl létezését a hívó adja (letezik).
+
+import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { parseIdo } from './ido.mjs';
+import { ATTUNES } from './idovonal.mjs';
+
+export const FORMATUMOK = {
+  '16:9': { w: 1920, h: 1080, utotag: '', alapMod: 'illeszt' },
+  '9:16': { w: 1080, h: 1920, utotag: '_9x16', alapMod: 'kivagas' },
+  '1:1': { w: 1080, h: 1080, utotag: '_1x1', alapMod: 'kivagas' },
+};
+const BORITO_MODOK = ['allokep', 'rausztatva', 'indexkep', 'mindketto'];
+const ZARO_MODOK = ['allokep', 'rausztatva'];
+const FORMATUM_MODOK = ['illeszt', 'kivagas', 'elmosott'];
+const TILTOTT = /[/\\:*?"<>|]/;
+
+export function youtubeId(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.endsWith('youtu.be')) return u.pathname.slice(1).split('/')[0] || null;
+    const v = u.searchParams.get('v');
+    if (v) return v;
+    const m = u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, letezik = existsSync } = {}) {
+  const hibak = [];
+  const hiba = (hely, uzenet) => hibak.push(hely ? `${hely}: ${uzenet}` : uzenet);
+  if (!vl || typeof vl !== 'object' || Array.isArray(vl)) return { terv: null, hibak: ['A vágólista nem JSON-objektum.'] };
+
+  let forras = null;
+  if (typeof vl.forras !== 'string' || !vl.forras.trim()) hiba('', 'hiányzik a forras');
+  else if (/^https?:\/\//i.test(vl.forras)) {
+    const id = youtubeId(vl.forras);
+    if (id) forras = { tipus: 'youtube', ertek: vl.forras, id };
+    else hiba('forras', 'nem ismerem fel a videó azonosítóját a linkben');
+  } else {
+    const p = path.resolve(vagolistaDir, vl.forras);
+    if (letezik(p)) forras = { tipus: 'helyi', ertek: p, id: path.basename(p).replace(/\.[^.]+$/, '').replace(/[^\w.-]/g, '_') };
+    else hiba('forras', `nincs ilyen fájl: ${p}`);
+  }
+
+  if (!Array.isArray(vl.klipek) || vl.klipek.length === 0) {
+    hiba('', 'a klipek lista üres vagy hiányzik');
+    return { terv: null, hibak };
+  }
+  const nevek = new Set();
+  const klipek = vl.klipek.map((k, ki) => klipTerv(k, `${ki + 1}. klip`));
+  return { terv: hibak.length ? null : { forras, klipek }, hibak };
+
+  // klip mezője felülírja a profilét; a null kikapcsolja
+  function mezo(k, kulcs) {
+    if (Object.prototype.hasOwnProperty.call(k, kulcs)) return { ertek: k[kulcs], dir: vagolistaDir };
+    if (profil && Object.prototype.hasOwnProperty.call(profil, kulcs)) return { ertek: profil[kulcs], dir: profilDir };
+    return { ertek: undefined, dir: null };
+  }
+
+  function klipTerv(k, hely) {
+    if (!k || typeof k !== 'object') {
+      hiba(hely, 'nem objektum');
+      return null;
+    }
+    const nev = k.nev;
+    if (typeof nev !== 'string' || !nev.trim()) hiba(hely, 'hiányzik a nev');
+    else if (TILTOTT.test(nev)) hiba(hely, `a névben nem lehet / \\ : * ? " < > | karakter: ${nev}`);
+    else if (nevek.has(nev)) hiba(hely, `ez a név már szerepel: ${nev}`);
+    else nevek.add(nev);
+
+    const atmenet = k.atmenet ?? 'vagas';
+    if (!['vagas', 'attunes'].includes(atmenet)) hiba(hely, `ismeretlen atmenet: ${atmenet} (vagas | attunes)`);
+
+    const szakaszok = [];
+    if (!Array.isArray(k.szakaszok) || k.szakaszok.length === 0) hiba(hely, 'nincs megadva szakasz');
+    else {
+      k.szakaszok.forEach((s, si) => {
+        const sh = `${hely}, ${si + 1}. szakasz`;
+        const tol = parseIdo(s?.tol), ig = parseIdo(s?.ig);
+        if (Number.isNaN(tol)) hiba(sh, `érvénytelen tol: ${s?.tol}`);
+        if (Number.isNaN(ig)) hiba(sh, `érvénytelen ig: ${s?.ig}`);
+        if (Number.isNaN(tol) || Number.isNaN(ig)) return;
+        if (ig <= tol) hiba(sh, 'az ig nem lehet korábbi a tolnál');
+        else if (atmenet === 'attunes' && ig - tol <= 2 * ATTUNES) hiba(sh, `áttűnéshez legalább ${2 * ATTUNES} mp hosszú szakasz kell`);
+        else szakaszok.push({ tol, ig });
+      });
+    }
+    const atfedes = atmenet === 'attunes' ? ATTUNES : 0;
+    const torzs = szakaszok.reduce((a, s) => a + s.ig - s.tol, 0) - Math.max(0, szakaszok.length - 1) * atfedes;
+
+    return {
+      nev,
+      atmenet,
+      szakaszok,
+      borito: kepBeallitas(mezo(k, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs),
+      zaro: kepBeallitas(mezo(k, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs),
+      nevkiiras: nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`),
+      felirat: feliratBeallitas(mezo(k, 'felirat'), `${hely}, felirat`),
+      formatumok: formatumBeallitas(mezo(k, 'formatumok'), `${hely}, formatumok`),
+    };
+  }
+
+  function kepBeallitas({ ertek, dir }, hely, modok, torzs) {
+    if (ertek === undefined || ertek === null) return null;
+    if (typeof ertek !== 'object') {
+      hiba(hely, 'nem objektum');
+      return null;
+    }
+    const mod = ertek.mod ?? 'allokep';
+    if (!modok.includes(mod)) {
+      hiba(hely, `ismeretlen mod: ${mod} (${modok.join(' | ')})`);
+      return null;
+    }
+    const hossz = ertek.hossz ?? 3;
+    if (typeof hossz !== 'number' || !(hossz > 0)) {
+      hiba(hely, 'a hossz legyen pozitív szám (mp)');
+      return null;
+    }
+    if (mod !== 'indexkep' && hossz < 1) {
+      hiba(hely, 'a hossz legalább 1 mp legyen');
+      return null;
+    }
+    if (mod === 'rausztatva' && hossz >= torzs) {
+      hiba(hely, 'a ráúsztatott kép nem lehet hosszabb a klipnél');
+      return null;
+    }
+    if (typeof ertek.kep !== 'string' || !ertek.kep) {
+      hiba(hely, 'hiányzik a kep');
+      return null;
+    }
+    const kep = path.resolve(dir, ertek.kep);
+    if (!letezik(kep)) {
+      hiba(hely, `nincs ilyen kép: ${kep}`);
+      return null;
+    }
+    return { kep, mod, hossz };
+  }
+
+  function nevBeallitas({ ertek }, hely) {
+    if (ertek === undefined || ertek === null) return null;
+    if (typeof ertek !== 'object') {
+      hiba(hely, 'nem objektum');
+      return null;
+    }
+    const nev = ertek.nev ?? profil?.nev;
+    if (typeof nev !== 'string' || !nev.trim()) {
+      hiba(hely, 'hiányzik a nev');
+      return null;
+    }
+    const tol = ertek.tol ?? 1, hossz = ertek.hossz ?? 5;
+    if (typeof tol !== 'number' || tol < 0 || typeof hossz !== 'number' || !(hossz > 0)) {
+      hiba(hely, 'a tol és a hossz nemnegatív, illetve pozitív szám (mp)');
+      return null;
+    }
+    return { nev, titulus: ertek.titulus ?? '', tol, hossz };
+  }
+
+  function feliratBeallitas({ ertek }, hely) {
+    if (ertek === undefined || ertek === null || ertek === false) return null;
+    if (ertek === true) return { javitasok: {} };
+    const j = typeof ertek === 'object' ? (ertek.javitasok ?? {}) : null;
+    if (!j || typeof j !== 'object' || Array.isArray(j) || Object.values(j).some((v) => typeof v !== 'string')) {
+      hiba(hely, 'a javitasok legyen { "rossz": "jó" } alakú');
+      return null;
+    }
+    return { javitasok: { ...j } };
+  }
+
+  function formatumBeallitas({ ertek }, hely) {
+    const lista = ertek ?? [{ arany: '16:9' }];
+    if (!Array.isArray(lista) || lista.length === 0) {
+      hiba(hely, 'legalább egy formátum kell');
+      return [];
+    }
+    const latott = new Set();
+    return lista.flatMap((f, fi) => {
+      const fh = `${hely}, ${fi + 1}.`;
+      const alap = FORMATUMOK[f?.arany];
+      if (!alap) {
+        hiba(fh, `ismeretlen arany: ${f?.arany} (16:9 | 9:16 | 1:1)`);
+        return [];
+      }
+      if (latott.has(f.arany)) {
+        hiba(fh, `a(z) ${f.arany} kétszer szerepel`);
+        return [];
+      }
+      latott.add(f.arany);
+      const mod = f.mod ?? alap.alapMod;
+      if (!FORMATUM_MODOK.includes(mod)) {
+        hiba(fh, `ismeretlen mod: ${mod} (${FORMATUM_MODOK.join(' | ')})`);
+        return [];
+      }
+      const kozep = f.kozep ?? 0.5;
+      if (typeof kozep !== 'number' || kozep < 0 || kozep > 1) {
+        hiba(fh, 'a kozep 0 és 1 közötti szám');
+        return [];
+      }
+      return [{ arany: f.arany, w: alap.w, h: alap.h, utotag: alap.utotag, mod, kozep }];
+    });
+  }
+}

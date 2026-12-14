@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { tervKeszit, youtubeId, FORMATUMOK } from '../skills/youtube-klip/scripts/lib/vagolista.mjs';
+
+const URL1 = 'https://www.youtube.com/watch?v=abcDEF12345';
+const opt = { vagolistaDir: path.resolve('/vl'), letezik: () => true };
+const egy = (klip, extra = {}) => ({ forras: URL1, klipek: [{ nev: 'a', szakaszok: [{ tol: '1:00', ig: '1:30' }], ...klip }], ...extra });
+const hibaval = (vl, minta, o = opt) => {
+  const { terv, hibak } = tervKeszit(vl, o);
+  assert.equal(terv, null);
+  assert.ok(hibak.some((h) => h.includes(minta)), `nincs ilyen hiba: ${minta}\n${hibak.join('\n')}`);
+};
+
+Deno.test('youtubeId', () => {
+  assert.equal(youtubeId(URL1), 'abcDEF12345');
+  assert.equal(youtubeId('https://youtu.be/abc123?t=5'), 'abc123');
+  assert.equal(youtubeId('https://www.youtube.com/shorts/xyz'), 'xyz');
+  assert.equal(youtubeId('https://www.youtube.com/live/q1'), 'q1');
+  assert.equal(youtubeId('https://example.com/'), null);
+});
+
+Deno.test('minimális vágólista alapértékekkel', () => {
+  const { terv, hibak } = tervKeszit(egy({}), opt);
+  assert.deepEqual(hibak, []);
+  assert.deepEqual(terv.forras, { tipus: 'youtube', ertek: URL1, id: 'abcDEF12345' });
+  const k = terv.klipek[0];
+  assert.equal(k.nev, 'a');
+  assert.equal(k.atmenet, 'vagas');
+  assert.deepEqual(k.szakaszok, [{ tol: 60, ig: 90 }]);
+  assert.equal(k.borito, null); assert.equal(k.zaro, null);
+  assert.equal(k.nevkiiras, null); assert.equal(k.felirat, null);
+  assert.deepEqual(k.formatumok, [{ arany: '16:9', w: 1920, h: 1080, utotag: '', mod: 'illeszt', kozep: 0.5 }]);
+});
+
+Deno.test('helyi forrás', () => {
+  const { terv } = tervKeszit({ ...egy({}), forras: 'video 1.mp4' }, opt);
+  assert.deepEqual(terv.forras, { tipus: 'helyi', ertek: path.resolve('/vl', 'video 1.mp4'), id: 'video_1' });
+  hibaval({ ...egy({}), forras: 'nincs.mp4' }, 'nincs ilyen fájl', { ...opt, letezik: () => false });
+});
+
+Deno.test('szakaszhibák', () => {
+  hibaval(egy({ szakaszok: [{ tol: '1:30', ig: '1:00' }] }), '1. klip, 1. szakasz: az ig nem lehet korábbi a tolnál');
+  hibaval(egy({ szakaszok: [{ tol: 'x', ig: '1:00' }] }), 'érvénytelen tol');
+  hibaval(egy({ szakaszok: [] }), 'nincs megadva szakasz');
+  hibaval(egy({ atmenet: 'attunes', szakaszok: [{ tol: 1, ig: 1.5 }, { tol: 5, ig: 9 }] }), 'áttűnéshez legalább 0.6 mp');
+  hibaval(egy({ atmenet: 'csuszas' }), 'ismeretlen atmenet');
+});
+
+Deno.test('névhibák', () => {
+  hibaval(egy({ nev: 'a/b' }), 'a névben nem lehet');
+  hibaval(egy({ nev: '' }), 'hiányzik a nev');
+  hibaval({ forras: URL1, klipek: [{ nev: 'x', szakaszok: [{ tol: 0, ig: 1 }] }, { nev: 'x', szakaszok: [{ tol: 0, ig: 1 }] }] }, 'ez a név már szerepel');
+  hibaval({ forras: URL1, klipek: [] }, 'a klipek lista üres');
+});
+
+Deno.test('borító, zárókép, névkiírás, felirat', () => {
+  const { terv, hibak } = tervKeszit(egy({
+    borito: { kep: 'b.png' },
+    zaro: { kep: '/abs/z.png', mod: 'rausztatva', hossz: 2 },
+    nevkiiras: { nev: 'Kovács Anna' },
+    felirat: true,
+  }), opt);
+  assert.deepEqual(hibak, []);
+  const k = terv.klipek[0];
+  assert.deepEqual(k.borito, { kep: path.resolve('/vl', 'b.png'), mod: 'allokep', hossz: 3 });
+  assert.deepEqual(k.zaro, { kep: path.resolve('/abs/z.png'), mod: 'rausztatva', hossz: 2 });
+  assert.deepEqual(k.nevkiiras, { nev: 'Kovács Anna', titulus: '', tol: 1, hossz: 5 });
+  assert.deepEqual(k.felirat, { javitasok: {} });
+});
+
+Deno.test('kiegészítő hibák', () => {
+  hibaval(egy({ borito: { kep: 'b.png', mod: 'forgo' } }), 'ismeretlen mod');
+  hibaval(egy({ zaro: { kep: 'z.png', mod: 'indexkep' } }), 'ismeretlen mod');
+  hibaval(egy({ borito: { kep: 'b.png', mod: 'rausztatva', hossz: 40 } }), 'nem lehet hosszabb a klipnél');
+  hibaval(egy({ borito: { kep: 'b.png', hossz: 0.5 } }), 'legalább 1 mp');
+  hibaval(egy({ borito: { mod: 'allokep' } }), 'hiányzik a kep');
+  hibaval(egy({ borito: { kep: 'b.png' } }), 'nincs ilyen kép', { ...opt, letezik: (p) => !p.endsWith('b.png') });
+  hibaval(egy({ nevkiiras: {} }), 'hiányzik a nev');
+  hibaval(egy({ felirat: { javitasok: ['x'] } }), 'a javitasok legyen');
+});
+
+Deno.test('formátumok', () => {
+  const { terv } = tervKeszit(egy({ formatumok: [{ arany: '9:16', kozep: 0.42 }, { arany: '1:1', mod: 'elmosott' }] }), opt);
+  assert.deepEqual(terv.klipek[0].formatumok, [
+    { arany: '9:16', w: 1080, h: 1920, utotag: '_9x16', mod: 'kivagas', kozep: 0.42 },
+    { arany: '1:1', w: 1080, h: 1080, utotag: '_1x1', mod: 'elmosott', kozep: 0.5 },
+  ]);
+  hibaval(egy({ formatumok: [{ arany: '4:3' }] }), 'ismeretlen arany');
+  hibaval(egy({ formatumok: [{ arany: '9:16' }, { arany: '9:16' }] }), 'kétszer szerepel');
+  hibaval(egy({ formatumok: [{ arany: '9:16', kozep: 2 }] }), 'a kozep 0 és 1 közötti szám');
+  hibaval(egy({ formatumok: [] }), 'legalább egy formátum kell');
+  assert.equal(FORMATUMOK['1:1'].utotag, '_1x1');
+});
+
+Deno.test('profil: alapértékek, a klip felülírja, null kikapcsol', () => {
+  const profil = {
+    nev: 'Kovács Anna',
+    borito: { kep: 'borito.png' },
+    nevkiiras: { titulus: 'országgyűlési képviselő' },
+    formatumok: [{ arany: '9:16' }],
+  };
+  const o = { ...opt, profil, profilDir: path.resolve('/p') };
+  const { terv } = tervKeszit(egy({}), o);
+  const k = terv.klipek[0];
+  assert.equal(k.borito.kep, path.resolve('/p', 'borito.png'));
+  assert.deepEqual(k.nevkiiras, { nev: 'Kovács Anna', titulus: 'országgyűlési képviselő', tol: 1, hossz: 5 });
+  assert.equal(k.formatumok[0].arany, '9:16');
+  const k2 = tervKeszit(egy({ borito: null, formatumok: [{ arany: '16:9' }] }), o).terv.klipek[0];
+  assert.equal(k2.borito, null);
+  assert.equal(k2.formatumok[0].arany, '16:9');
+});
