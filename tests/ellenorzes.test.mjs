@@ -17,6 +17,24 @@ Deno.test('itel', () => {
   assert.deepEqual(itel({ video: null, audio: null }, 10), ['nincs képsáv', 'nincs hangsáv']);
 });
 
+Deno.test('itel: néma vagy nem mérhető hangsáv hiba (loudnorm -inf)', () => {
+  for (const lufs of [NaN, -Infinity]) {
+    assert.deepEqual(itel({ video: 10, audio: 10, lufs, tp: lufs }, 10), ['a hangsáv néma vagy a hangerő nem mérhető']);
+  }
+});
+
+Deno.test('klipEllenoriz: teljesen néma hangsáv nem megy át', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-ell-' });
+  const f = `${dir}/nema.mp4`;
+  const r = futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=2',
+    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-t', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', f]);
+  assert.equal(r.kod, 0, r.hiba);
+  const e = klipEllenoriz(f, 2);
+  assert.equal(e.ok, false, JSON.stringify(e));
+  assert.ok(e.hibak.includes('a hangsáv néma vagy a hangerő nem mérhető'), JSON.stringify(e.hibak));
+  Deno.removeSync(dir, { recursive: true });
+});
+
 Deno.test('futtat: nem létező program → érthető hiba', () => {
   assert.throws(() => futtat('nincs-ilyen-program-xyz', []), /Nem indítható: nincs-ilyen-program-xyz/);
 });

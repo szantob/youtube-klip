@@ -17,9 +17,11 @@ export function itel({ video, audio, lufs, tp }, elvart) {
   else if (Math.abs(audio - elvart) > TURES.hossz) h.push(`a hang ${audio.toFixed(2)} mp, várt ${elvart.toFixed(2)}`);
   if (lufs !== undefined) {
     if (lufs === null) h.push('a hangerő nem mérhető');
+    // néma hangsávnál a loudnorm "-inf"-et ad; ez sem a NaN, sem a -Infinity nem mehet át
+    else if (!Number.isFinite(lufs)) h.push('a hangsáv néma vagy a hangerő nem mérhető');
     else if (Math.abs(lufs - TURES.cel) > TURES.lufs) h.push(`hangerő ${lufs} LUFS (cél −16 ±1)`);
   }
-  if (tp !== undefined && tp !== null && tp > TURES.csucs) h.push(`csúcs ${tp} dBTP (legfeljebb −1)`);
+  if (Number.isFinite(tp) && tp > TURES.csucs) h.push(`csúcs ${tp} dBTP (legfeljebb −1)`);
   return h;
 }
 
@@ -45,7 +47,9 @@ export function videoAdat(fajl) {
 export function hangMeres(fajl) {
   const r = futtat('ffmpeg', ['-hide_banner', '-nostats', '-i', fajl, '-vn', '-af', 'loudnorm=print_format=json', '-f', 'null', '-']);
   const j = loudnormJson(r.hiba);
-  return j ? { lufs: Number(j.input_i), tp: Number(j.input_tp) } : { lufs: null, tp: null };
+  // a "-inf" (néma hang) -Infinity legyen, ne NaN; az itel mindkettőt hibának veszi
+  const szam = (x) => (/^\s*-inf/i.test(String(x)) ? -Infinity : Number(x));
+  return j ? { lufs: szam(j.input_i), tp: szam(j.input_tp) } : { lufs: null, tp: null };
 }
 
 export function klipEllenoriz(fajl, elvart) {
