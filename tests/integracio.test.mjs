@@ -194,6 +194,20 @@ Deno.test('integráció', async (t) => {
       assert.deepEqual([...kiadott].sort(), Object.keys(vart).sort());
     });
 
+    await t.step('formátumonkénti hiba: a régi klip nem írható felül, a többi formátum elkészül', () => {
+      // a 16:9-es fájl helyén nem üres mappa (mintha nyitva lenne egy lejátszóban); ezt a videó adta ki korábban
+      const kf = path.join(MUNKA, 'kesz', 'kiadott.json');
+      writeFileSync(kf, JSON.stringify([...JSON.parse(readFileSync(kf, 'utf8')), 'zarolt.mp4']));
+      mkdirSync(path.join(OUT, 'zarolt.mp4'));
+      writeFileSync(path.join(OUT, 'zarolt.mp4', 'benne.txt'), 'x');
+      const r = klip(rovid('zarolt', {}, { nev: 'zarolt', szakaszok: [{ tol: 0, ig: 3 }], formatumok: [{ arany: '16:9' }, { arany: '9:16' }] }));
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /HIBA  zarolt\.mp4\n\s+A régi .*zarolt\.mp4 nem írható felül/);
+      assert.match(r.stdout, /OK\s+.*zarolt_9x16\.mp4/);
+      assert.ok(existsSync(path.join(OUT, 'zarolt_9x16.mp4')));
+      assert.ok(existsSync(path.join(MUNKA, 'kesz', 'zarolt.mp4')), 'az új, ellenőrzött 16:9-es változat a kesz/-ben marad');
+    });
+
     await t.step('gyorsítótár: az előnézetben letöltött szakaszt nem vágja újra', () => {
       assert.ok(szakaszIdo > 0, 'az előnézet lépés nem futott');
       assert.equal(statSync(SZAKASZ).mtimeMs, szakaszIdo);

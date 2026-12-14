@@ -2,7 +2,7 @@
 // (kesz/kiadott.json), mely fájlokat adta már ki; más videó azonos nevű klipjét nem írjuk felül.
 
 import path from 'node:path';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 // NTFS-en és alapértelmezett APFS-en a kis-/nagybetű, APFS-en az NFC/NFD alak sem számít
 const kulcs = (nev) => nev.normalize('NFC').toLowerCase();
@@ -38,4 +38,23 @@ export function utkozesek(outDir, fajlnevek, kiadott) {
     return [];
   }
   return fajlnevek.filter((n) => bent.has(kulcs(n)) && !kiadott.has(kulcs(n)));
+}
+
+// Az ellenőrzött fájl a helyére: a régit lecseréli. Más kötetre (EXDEV) másol. Ha a régi nem
+// cserélhető (pl. Windowson nyitva van egy lejátszóban), az új a tmp helyén marad, és ezt az üzenet megmondja.
+export function athelyez(tmp, cel) {
+  const nemIrhato = (e) => new Error(`A régi ${cel} nem írható felül (valószínűleg nyitva van egy lejátszóban): zárd be, és futtasd újra. ` +
+    `Az új, ellenőrzött változat itt van: ${tmp} (${e.code ?? e.message})`);
+  try {
+    rmSync(cel, { force: true });
+    renameSync(tmp, cel);
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw nemIrhato(e);
+    try {
+      copyFileSync(tmp, cel);
+    } catch (e2) {
+      throw nemIrhato(e2);
+    }
+    rmSync(tmp, { force: true });
+  }
 }

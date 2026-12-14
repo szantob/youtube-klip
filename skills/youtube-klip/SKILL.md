@@ -116,7 +116,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 ```
 
 - Három klipnél többre vagy 10 percnél hosszabb anyagra futtasd háttérben, és szólj, hogy dolgozik.
-- A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok. A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
+- A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok (formátumonként; egy formátum hibája a többit nem állítja meg). A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
 - Kilépési kód: 0 minden OK, 1 valamelyik hibás, 2 a vágólista hibás (javítsd, és futtasd újra).
 - A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak Ha a yt-dlp 2 percig semmit sem ír (elakadt), a program leállítja, és ugyanígy újrapróbál („nem adott jelet” a kimenetben).
 
@@ -181,6 +181,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
 | „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való” (kilépési kód 2) | egy másik videóból már készült ilyen nevű klip: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
+| „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra (a klip többi formátuma ettől még elkészült) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |
 | „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`), majd újra; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |

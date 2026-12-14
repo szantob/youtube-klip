@@ -7,7 +7,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { tervKeszit } from './lib/vagolista.mjs';
 import { idovonal } from './lib/idovonal.mjs';
 import { szakaszLetolt } from './lib/letoltes.mjs';
@@ -17,7 +17,7 @@ import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
 import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 import { parseIdo, formatIdo } from './lib/ido.mjs';
-import { kiadottOlvas, kiadottHozzaad, utkozesek } from './lib/kiadas.mjs';
+import { kiadottOlvas, kiadottHozzaad, utkozesek, athelyez } from './lib/kiadas.mjs';
 
 function kilep(kod, uzenetek) {
   for (const u of uzenetek) console.error(u);
@@ -161,12 +161,16 @@ function mintaIdo(klip, tv, cuek) {
 const jelentes = [];
 const kepek = [];
 const feliratSzovegek = [];
+// Hibaelszigetelés: a klipszintű lépések (letöltés, hangmérés, előnézeti képek, átirat) hibája a klip minden
+// formátumát érinti, és mindegyik várt fájl HIBA-sort kap; egy formátum hibája (ffmpeg, ellenőrzés, áthelyezés)
+// csak azt a formátumot, a többi elkészül.
 terv.klipek.forEach((klip, ki) => {
+  const fajlnev = (f) => `${klip.nev}${f.utotag}.mp4`;
+  let tv, bemenetek, forras, mert = null;
   try {
-    const tv = idovonal(klip);
-    const bemenetek = { szakaszok: klip.szakaszok.map((s) => szakaszLetolt(terv.forras, s.tol, s.ig, munkaDir, console.log)) };
-    const forras = videoAdat(bemenetek.szakaszok[0]);
-    let mert = null;
+    tv = idovonal(klip);
+    bemenetek = { szakaszok: klip.szakaszok.map((s) => szakaszLetolt(terv.forras, s.tol, s.ig, munkaDir, console.log)) };
+    forras = videoAdat(bemenetek.szakaszok[0]);
     if (elonezet) {
       szakaszKepek(klip, forras, bemenetek, tv, kepek);
       // Jóváhagyásra: a felirat szövege úgy, ahogy beég (javítások után, az első formátum tördelésével).
@@ -182,9 +186,16 @@ terv.klipek.forEach((klip, ki) => {
       const mh = mertHiba(mert);
       if (mh) throw new Error(mh);
     }
-    for (const f0 of klip.formatumok) {
-      const formatum = kimenetMeret(f0, forras);
-      const jel = formatum.utotag || '_16x9';
+  } catch (err) {
+    // előnézetben nem készül mp4, ott a klip neve a jelentés sora
+    if (elonezet) jelentes.push({ fajl: klip.nev, ok: false, hibak: [err.message], adatok: {} });
+    else for (const f of klip.formatumok) jelentes.push({ fajl: fajlnev(f), ok: false, hibak: [err.message], adatok: {} });
+    return;
+  }
+  for (const f0 of klip.formatumok) {
+    const formatum = kimenetMeret(f0, forras);
+    const jel = formatum.utotag || '_16x9';
+    try {
       const cuek = klip.felirat ? feliratok(javit(atirat(), klip.felirat.javitasok), tv, formatum.arany) : [];
       let assFajl = null;
       if (klip.felirat || klip.nevkiiras) {
@@ -198,20 +209,19 @@ terv.klipek.forEach((klip, ki) => {
         kepek.push(kep);
         continue;
       }
-      const tmp = path.join(munkaDir, 'kesz', `${klip.nev}${formatum.utotag}.mp4`);
+      const tmp = path.join(munkaDir, 'kesz', fajlnev(formatum));
       ffmpeg(grafKeszit({ ...kozos, mod: 'teljes', mert, kimenet: tmp }), `${klip.nev}${jel}`);
       const e = klipEllenoriz(tmp, tv.teljes);
       let fajl = tmp;
       if (e.ok) {
         fajl = path.join(OUT, path.basename(tmp));
-        rmSync(fajl, { force: true });
-        renameSync(tmp, fajl);
+        athelyez(tmp, fajl);
         kiadottHozzaad(munkaDir, path.basename(fajl));
       }
       jelentes.push({ fajl, ...e });
+    } catch (err) {
+      jelentes.push({ fajl: elonezet ? `${klip.nev}${jel} (előnézet)` : fajlnev(formatum), ok: false, hibak: [err.message], adatok: {} });
     }
-  } catch (err) {
-    jelentes.push({ fajl: klip.nev, ok: false, hibak: [err.message], adatok: {} });
   }
 });
 
