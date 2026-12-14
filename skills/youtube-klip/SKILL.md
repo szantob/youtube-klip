@@ -93,7 +93,7 @@ A `.szavak.txt`-ből:
 - **Felirat-javítások:** a `.sorok.txt`-ben a klip szakaszait átfutva gyűjtsd ki az elírt neveket és szavakat (pontos egyezés, kis- és nagybetű számít).
 - **Álló és négyzetes formátum:** a `kozep` a kivágás közepe a kép szélességében (0–1). Becsüld meg az első előnézeti képről, hol áll a beszélő; ha mozog vagy több ember kell, `"mod": "elmosott"`.
 
-Előnézet:
+Előnézet. Az előnézet tölti le a szakaszokat (kb. 0,5–0,6 mp letöltés a videó minden másodpercére). **Mindig `timeout: 600000`-rel futtasd**; ha több klip van, vagy az új (még le nem töltött) anyag 2 percnél hosszabb, **háttérben** (`run_in_background`), és várd meg a végét; addig szólj a felhasználónak, hogy letölt. Ha egy futás megszakadt, ne indítsd újra előtérben, hanem háttérben.
 
 ```bash
 source "<SKILL>/scripts/env.sh"
@@ -115,7 +115,7 @@ source "<SKILL>/scripts/env.sh"
 deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 ```
 
-- Három klipnél többre vagy 10 percnél hosszabb anyagra futtasd háttérben, és szólj, hogy dolgozik.
+- **Mindig `timeout: 600000`-rel futtasd.** Háttérben (`run_in_background`) fusson, és várd meg a végét, ha egynél több klip vagy egynél több formátum van, vagy az anyag 2 percnél hosszabb; szólj, hogy dolgozik. Ha egy futás megszakadt, ne indítsd újra előtérben, hanem háttérben.
 - A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok (formátumonként; egy formátum hibája a többit nem állítja meg). A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
 - Kilépési kód: 0 minden OK, 1 valamelyik hibás, 2 a vágólista hibás (javítsd, és futtasd újra).
 - A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak Ha a yt-dlp 2 percig semmit sem ír (elakadt), a program leállítja, és ugyanígy újrapróbál („nem adott jelet” a kimenetben).
