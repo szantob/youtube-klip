@@ -14,7 +14,7 @@ import { szakaszLetolt } from './lib/letoltes.mjs';
 import { szavakBeolvas } from './lib/szavak.mjs';
 import { javit, feliratok, assKeszit, alapBetu, feliratSzoveg } from './lib/felirat.mjs';
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
-import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
+import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, savHosszak, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 import { parseIdo, formatIdo } from './lib/ido.mjs';
 import { kiadottOlvas, kiadottHozzaad, utkozesek, athelyez } from './lib/kiadas.mjs';
@@ -144,7 +144,10 @@ function szakaszKepek(klip, forras, bemenetek, tv, kepek) {
   const vf = [...rajz, 'scale=960:-2'].join(',');
   bemenetek.szakaszok.forEach((sf, i) => {
     const L = tv.szakaszok[i].hossz;
-    for (const [nev, t] of [['eleje', Math.min(0.2, L / 2)], ['vege', Math.max(L - 0.2, 0)]]) {
+    // a képsáv lehet kicsit rövidebb a szakasznál (a letöltés ±0,5 mp-et enged): a zárókocka a kép végéről
+    const v = savHosszak(sf).video;
+    const vege = Math.max(Math.min(L, v ?? L) - 0.2, 0);
+    for (const [nev, t] of [['eleje', Math.min(0.2, L / 2)], ['vege', vege]]) {
       const ki = path.join(munkaDir, 'elonezet', `${klip.nev}_${i + 1}_${nev}.jpg`);
       ffmpeg(['-hide_banner', '-nostats', '-y', '-ss', t.toFixed(3), '-i', sf, '-frames:v', '1', '-vf', vf, '-update', '1', ki], `elonezet_${klip.nev}_${i + 1}_${nev}`);
       kepek.push(ki);

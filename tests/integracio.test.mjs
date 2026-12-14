@@ -149,6 +149,18 @@ Deno.test('integráció', async (t) => {
       rmSync(OUT, { recursive: true });
     });
 
+    await t.step('előnézet: rövidebb képsáv a szakasznál (zárókocka a kép végéről)', () => {
+      ff(['-t', '9.6', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=25', '-t', '10', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', path.join(tmp, 'rovidkep.mp4')]);
+      const s = probe(path.join(tmp, 'rovidkep.mp4'));
+      assert.ok(Number(s.find((x) => x.codec_type === 'video').duration) < 9.7, JSON.stringify(s));
+      const f = path.join(tmp, 'rovidkep.json');
+      writeFileSync(f, JSON.stringify({ forras: 'rovidkep.mp4', klipek: [{ nev: 'rk', szakaszok: [{ tol: 0, ig: 10 }] }] }));
+      const r = klip(f, '--elonezet');
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(existsSync(path.join(WORK, 'rovidkep', 'elonezet', 'rk_1_vege.jpg')), r.stdout);
+    });
+
     await t.step('előnézet: képek, kész klip nélkül', () => {
       const r = klip(VL, '--elonezet');
       assert.equal(r.status, 0, r.stdout + r.stderr);
