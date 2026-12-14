@@ -53,17 +53,37 @@ export function szakaszFajl(munkaDir, tol, ig) {
 
 const jo = (fajl, hossz) => existsSync(fajl) && itel(savHosszak(fajl), hossz).length === 0;
 
-function helyiVagas(forrasFajl, tol, ig, cel) {
+// Milyen sávok vannak a forrásban (a hosszuktól függetlenül: mkv/webm-nél a sávoknak nincs saját hossza).
+function forrasSavok(fajl) {
+  const r = folyamat.futtat('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type:stream_disposition=attached_pic', '-of', 'json', fajl]);
+  if (r.kod !== 0) return null;
+  try {
+    const s = (JSON.parse(r.ki).streams ?? []).filter((x) => !x.disposition?.attached_pic);
+    return { video: s.some((x) => x.codec_type === 'video'), audio: s.some((x) => x.codec_type === 'audio') };
+  } catch {
+    return null;
+  }
+}
+
+// Újrakódolással vág, így képkockapontos. Az eltol csak a hibaüzenetben kiírt időt tolja: gyorsítótárbeli
+// szakaszból vágva a tol/ig a szakaszfájlon belüli idő, a felhasználó viszont a forrásbelit ismeri.
+function helyiVagas(forrasFajl, tol, ig, cel, eltol = 0) {
   const tmp = cel.replace(/\.mp4$/, '.tmp.mp4');
+  const ido = `${formatIdo(tol + eltol)}–${formatIdo(ig + eltol)}`;
   const r = folyamat.futtat('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-y', '-ss', String(tol), '-t', String(ig - tol), '-i', forrasFajl,
     '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
   if (r.kod !== 0) {
     rmSync(tmp, { force: true });
-    throw new Error(`A helyi vágás sikertelen (${formatIdo(tol)}–${formatIdo(ig)}): ${utolsoSorok(r.hiba)}`);
+    throw new Error(`A helyi vágás sikertelen (${ido}): ${utolsoSorok(r.hiba)}`);
   }
-  if (!jo(tmp, ig - tol)) {
+  const h = itel(savHosszak(tmp), ig - tol);
+  if (h.length) {
     rmSync(tmp, { force: true });
-    throw new Error(`A szakasz rövidebb a vártnál (${formatIdo(tol)}–${formatIdo(ig)}): a forrás vége előtt kell lennie.`);
+    // Ha magából a forrásból hiányzik a kép- vagy a hangsáv, az időkód módosítása nem segít: ezt mondjuk meg.
+    const f = forrasSavok(forrasFajl);
+    const hiany = f ? [!f.video && 'a forrásban nincs képsáv', !f.audio && 'a forrásban nincs hangsáv'].filter(Boolean) : [];
+    if (hiany.length) throw new Error(`A forrásból nem vágható klip (${ido}): ${hiany.join('; ')}. Kép- és hangsávos felvétel kell.`);
+    throw new Error(`A szakasz rövidebb a vártnál (${ido}): a forrás vége előtt kell lennie (${h.join('; ')}).`);
   }
   renameSync(tmp, cel);
 }

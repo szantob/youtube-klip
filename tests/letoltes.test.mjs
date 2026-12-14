@@ -256,3 +256,36 @@ Deno.test('helyi vágás: sikertelen ffmpeg után nem marad .tmp.mp4', () => {
     Deno.removeSync(dir, { recursive: true });
   }
 });
+
+Deno.test('helyi forrás hangsáv nélkül: a hibaüzenet a hiányzó hangsávot mondja, nem a forrás végét', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const src = path.join(dir, 'kep.mp4');
+  futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=15',
+    '-c:v', 'libx264', '-preset', 'ultrafast', src]);
+  try {
+    let hiba = null;
+    try {
+      szakaszLetolt({ tipus: 'helyi', ertek: src, id: 'kep' }, 5, 12, path.join(dir, 'm'));
+    } catch (e) {
+      hiba = e;
+    }
+    assert.ok(hiba, 'hibát kellett volna dobnia');
+    assert.match(hiba.message, /nincs hangsáv/);
+    assert.doesNotMatch(hiba.message, /forrás vége/);
+    assert.deepEqual(readdirSync(path.join(dir, 'm', 'szakaszok')).filter((n) => n.endsWith('.mp4')), []);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('helyi forrás: a forrás vége utáni szakasznál a forrás végére utal', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const src = path.join(dir, 'src.mp4');
+  futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=10',
+    '-f', 'lavfi', '-i', 'sine=duration=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', src]);
+  try {
+    assert.throws(() => szakaszLetolt({ tipus: 'helyi', ertek: src, id: 'src' }, 12, 18, path.join(dir, 'm')), /forrás vége/);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
