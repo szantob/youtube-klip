@@ -1,0 +1,195 @@
+# youtube-klip 2.0: vágólista-alapú összeállítás – terv
+
+Dátum: 2026-12-14 · Állapot: jóváhagyásra vár
+
+## Cél
+
+Egy online (YouTube) felvételből szabad szöveges kérésre **kész, közzétehető videó** készüljön, a lehető legkevesebb oda-vissza lépéssel. Ma a skill egy szakaszt tud kivágni; ezután több szakaszt, borító- és záróképet, égetett feliratot, névkiírást, álló és négyzetes formátumot, kötegelt kérést és egységes hangerőt is.
+
+Kiinduló tapasztalat (2026-12-14, Windows 11, 3 órás fórumfelvétel): a meglévő skill minden lépése működött, de a megnyitó klip 15 dB-lel halkabb volt, mint a másik, és mindkettő −31 LUFS körül szólt; kézzel kellett −16 LUFS-re hozni. Az `env.sh` nem jelezte, hogy a yt-dlp hiányzik.
+
+## Hatókör
+
+**Benne van:**
+
+| Funkció | Röviden |
+|---|---|
+| Több szakasz egy klipben | sima vágás vagy 0,3 mp-es áttűnés a szakaszok között |
+| Borítókép, zárókép | opcionális; négy mód (lásd lent); magától nem kérdez rá |
+| Égetett felirat | a szóidős átiratból, névjavításokkal |
+| Névkiírás | név + titulus alul, megadott ideig |
+| Álló (9:16) és négyzetes (1:1) változat | alapból fix kivágás a beszélőre, kérésre elmosott háttér |
+| Személyprofil | elmentett borító, zárókép, név, titulus, formátumok, feliratstílus |
+| Kötegelt kérés | „minden hozzászólás külön”: sok klip egy jóváhagyással |
+| Legütősebb rész | Claude választ ki 30–60 mp-et egy hosszabb részből |
+| Hangerő | mindig −16 LUFS, csúcs −1,5 dBTP alatt |
+| Fordulólista | tömör megszólaláslista, hogy ne kelljen a teljes átiratot olvasni |
+| Gyorsítótár | videónként egyszer töltődik le a felirat; letöltött szakasz nem töltődik újra |
+| Ellenőrző képek | nyitó/zárókocka, kivágási keret, feliratminta jóváhagyás előtt |
+| Hibajavítás | az `env.sh` jelezze a hiányzó yt-dlp-t |
+
+**Kimarad, későbbre:** arckövetéses kivágás (új, nagy függőség kellene); több videóból összeállított klip.
+
+## 1. Folyamat
+
+1. **Kérés.** Link és szabad szöveg. Ha a kérés olyan személyt említ, akinek van profilja, Claude betölti.
+2. **Felirat és átirat** a `munka/<videóazonosító>/` mappába; ha már megvan, kimarad.
+3. **Fordulólista** (`fordulok.mjs`); Claude ebből nevesíti a beszélőket.
+4. **Javaslat.** Klipenként: szakaszok, első és utolsó mondat, hossz, kiegészítők, mellette ellenőrző képek (`klip.mjs --elonezet`). Több klipnél egy táblázat, egy jóváhagyás.
+5. **Összeállítás** (`klip.mjs`).
+6. **Ellenőrzés és átadás.** Jelentés, mappa megnyitása, kérdés a munkafájlok törléséről.
+
+**Helyek:**
+
+| Mi | Hol |
+|---|---|
+| Profilok | `~/.youtube-klip/profilok/<azonosító>/` (`profil.json`, `borito.png`, `zaro.png`) |
+| Munkafájlok | `$OUT/munka/<videóazonosító>/` (felirat, átirat, fordulólista, szakaszok, vágólisták, `naplo/`) |
+| Kész klipek | `$OUT` (macOS `~/Movies/Kivagasok`, Windows `%USERPROFILE%\Videos\Kivagasok`) |
+
+A profilok a skill mappáján kívül vannak, így a skill frissítése nem törli őket. Profil csak a felhasználó kifejezett kérésére készül.
+
+## 2. A vágólista
+
+Claude írja a munkamappába; a `klip.mjs` bemenete.
+
+```json
+{
+  "forras": "https://www.youtube.com/watch?v=abcDEF12345",
+  "profil": "kovacs-anna",
+  "klipek": [{
+    "nev": "Kovacs_Anna_hozzaszolas",
+    "szakaszok": [
+      { "tol": "1:58:56.2", "ig": "2:00:45.0" },
+      { "tol": "2:01:58.0", "ig": "2:03:16.9" }
+    ],
+    "atmenet": "attunes",
+    "borito":  { "kep": "borito.png", "mod": "allokep", "hossz": 3 },
+    "zaro":    { "kep": "zaro.png",   "mod": "allokep", "hossz": 3 },
+    "nevkiiras": { "nev": "Kovács Anna", "titulus": "országgyűlési képviselő", "tol": 1, "hossz": 5 },
+    "felirat": { "javitasok": { "Kovát": "Kovács" } },
+    "formatumok": [
+      { "arany": "16:9" },
+      { "arany": "9:16", "mod": "kivagas", "kozep": 0.42 },
+      { "arany": "1:1",  "mod": "elmosott" }
+    ]
+  }]
+}
+```
+
+**Szabályok:**
+
+- `forras`: YouTube-URL vagy helyi videófájl útvonala.
+- `profil` (opcionális): az alapértékeket adja; a vágólista mezői felülírják. Hiányzó kiegészítő = nincs a klipben.
+- `klipek`: legalább egy klip; mindegyik ugyanabból a forrásból.
+- `nev`: fájlnév kiterjesztés nélkül; tiltott karakter: `/ \ : * ? " < > |`.
+- `szakaszok`: legalább egy; `tol` < `ig`; időformátum `ó:pp:mm.t`, `pp:mm.t` vagy másodperc. A szakaszok időrendje szabad (fordított sorrend is lehet).
+- `atmenet`: `vagas` (alapérték) vagy `attunes` (0,3 mp kép- és hangáttűnés).
+- `borito.mod`: `allokep` (külön állókép, 0,5 mp-es áttűnéssel, csend alatta), `rausztatva` (a videó fölött az első `hossz` mp-ben, elhalványulva), `indexkep` (csak beágyazott előnézeti kép), `mindketto` (`allokep` + `indexkep`). Alapérték, ha csak „borítóval” a kérés: `allokep`, 3 mp.
+- `zaro.mod`: `allokep` vagy `rausztatva` (az utolsó `hossz` mp-ben).
+- Képek: a profil mappájához vagy a vágólistához képest relatív, illetve abszolút útvonal. A kép a formátumhoz igazodik: kitöltés elmosott háttérrel, torzítás nélkül.
+- `nevkiiras`: `tol` és `hossz` másodpercben, a klip (borító utáni) elejétől.
+- `felirat`: ha a mező jelen van, égetett felirat készül. `javitasok`: szó vagy kifejezés → csere.
+- `formatumok`: alapérték `[{"arany":"16:9"}]`. `kozep`: a kivágás közepe a forráskép szélességének arányában (0–1), alapérték 0,5. `mod`: `kivagas` (alapérték 9:16 és 1:1 esetén) vagy `elmosott`.
+- Kimenet: `<nev>.mp4` (16:9), `<nev>_9x16.mp4`, `<nev>_1x1.mp4`. Azonos nevű régi fájlt felülír.
+- Felbontás: 16:9 → 1920×1080, 9:16 → 1080×1920, 1:1 → 1080×1080 (kisebb forrásnál a forrás magassága szerint arányosan).
+
+**Profil (`profil.json`)**: ugyanazok a mezők klipszinten (`borito`, `zaro`, `nevkiiras`, `felirat`, `formatumok`), plusz `nev` (megjelenített név). A képútvonalak a profil mappájához képest értendők.
+
+## 3. Felépítés
+
+```
+skills/youtube-klip/
+  SKILL.md
+  scripts/
+    env.sh            javítva
+    vtt-atirat.mjs    marad
+    fordulok.mjs      ÚJ
+    klip.mjs          ÚJ belépési pont
+    lib/
+      vagolista.mjs   beolvasás, ellenőrzés, profil-összefésülés → terv
+      letoltes.mjs    szakaszletöltés, gyorsítótár, tartalék út
+      felirat.mjs     szóidős átirat → ASS (felirat + névkiírás)
+      graf.mjs        terv → ffmpeg-argumentumok formátumonként
+      ellenorzes.mjs  ffprobe + loudnorm mérés → jelentés
+  tests/
+    *.test.mjs
+```
+
+### Egységek
+
+| Egység | Bemenet → kimenet | Függ |
+|---|---|---|
+| `vagolista.mjs` | JSON + profil → normalizált terv (másodpercek, abszolút útvonalak, kitöltött alapértékek) vagy hibalista | – (tiszta) |
+| `felirat.mjs` | `.szavak.txt` sorai + szakaszok + javítások + formátum → ASS-szöveg | – (tiszta) |
+| `graf.mjs` | terv + bemeneti fájlok + mért hangértékek → ffmpeg-argumentumlista | – (tiszta) |
+| `letoltes.mjs` | forrás + szakasz → helyi fájl útvonala | yt-dlp, ffmpeg |
+| `ellenorzes.mjs` | fájl + elvárt hossz → `{ok, hibak[], adatok}` | ffprobe, ffmpeg |
+| `fordulok.mjs` | `.szavak.txt` → `.fordulok.txt` | – |
+| `klip.mjs` | vágólista útvonala, kapcsolók → klipek + jelentés | a fentiek |
+
+### `fordulok.mjs`
+
+Új forduló kezdődik `>>` jelnél és legalább 2 mp csend után. A `[taps]` külön sor. Kimenet soronként: `kezdet  hossz  első 8 szó … utolsó 6 szó`. Egy 3 órás felvételből néhány száz rövid sor; Claude ezt olvassa, nem a teljes átiratot.
+
+### `klip.mjs` futása klipenként
+
+1. **Terv** (`vagolista.mjs`). Hiba → magyar üzenet, kilépési kód 2, semmi nem indul el.
+2. **Letöltés** (`letoltes.mjs`). Szakaszonként `yt-dlp --download-sections … --force-keyframes-at-cuts` az eddigi újracsatlakozási kapcsolókkal, a `munka/<id>/szakaszok/<tol>-<ig>.mp4` fájlba. Meglévő fájlt újrahasznosít. Ellenőrzi a kép- és hangsáv hosszát; csonka eredménynél egyszer újrapróbál, aztán tartalék út: teljes letöltés (`teljes.mp4`, sosem módosul) és helyi vágás. Helyi `forras` esetén helyi vágás.
+3. **Hangmérés.** Egy csak hangot tartalmazó első menet ugyanazzal a hangszűrőlánccal (szakaszok, áttűnések, csend az állóképek alatt) `loudnorm` méréssel. Klipenként egyszer.
+4. **Összeállítás** formátumonként egy ffmpeg-futás a `graf.mjs` argumentumaival:
+   - kép: méretezés → `kivagas` (crop a `kozep` körül) vagy `elmosott` (elmosott, kitöltő háttér + középre illesztett teljes kép) → szakaszok `concat` vagy `xfade` → borító/zárókép állókép `concat`-tal és áttűnéssel → `rausztatva` kép `overlay`-jel → ASS égetése (felirat és névkiírás egy fájlban, két stílussal);
+   - hang: `concat` vagy `acrossfade`, csend az állóképek alatt, `loudnorm` a mért értékekkel (`I=-16:TP=-1.5:LRA=11`), 48 kHz;
+   - kódolás: `libx264 -crf 18 -preset veryfast`, `aac 192k`, `+faststart`; `indexkep` esetén beágyazott `attached_pic`.
+   - A fájl a munkamappába készül.
+5. **Ellenőrzés** (`ellenorzes.mjs`): kép- és hanghossz a vártnál legfeljebb ±0,5 mp-cel tér el; integrált hangerő −16 ±1 LUFS; valódi csúcs ≤ −1 dBTP. Siker → áthelyezés `$OUT`-ba. Hiba → a fájl a munkamappában marad, a jelentés megnevezi az okot.
+6. **Jelentés** a szabványos kimenetre: klipenként fájlnév, hossz, hangerő, OK/HIBA. Kilépési kód: 0 ha minden OK, 1 ha bármi hibás.
+
+**`--elonezet`**: 1–2. lépés, majd ellenőrző képek a `munka/<id>/elonezet/` mappába: szakaszonként nyitó- és zárókocka, a fekvő képen a 9:16/1:1 kivágási keret, egy kocka feliratmintával és névkiírással. Nem renderel klipet.
+
+### Felirat
+
+- Forrás: a szakaszokba eső szavak a `.szavak.txt`-ből; idők átszámítva a klip idejére (borító és áttűnések figyelembevételével).
+- Javítások: szó vagy több szavas kifejezés cseréje, kis- és nagybetűt megtartva.
+- Tördelés: mondatvégnél és legfeljebb 42 karakter/sor (16:9) vagy 28 karakter/sor (9:16, 1:1) után; legfeljebb 2 sor; egy felirat legfeljebb 5 mp.
+- `>>` és `[taps]` nem kerül a feliratba.
+- Stílus: fehér, félkövér, fekete körvonal; betűméret a képmagasság ~4,5%-a. Betűtípus: Windows Arial, macOS Helvetica; ha nincs, a libass tartaléka.
+- Névkiírás: bal alsó harmad, áttetsző sötét sávon fehér név (nagyobb) és titulus (kisebb), 0,3 mp-es beúszással.
+
+### `env.sh` javítása
+
+A hiányzó programok ellenőrzése a `yt-dlp()` függvény definiálása előtt fut, vagy `type -P`-vel csak futtatható fájlt keres.
+
+### SKILL.md
+
+Rövidebb lesz: telepítés → felirat és átirat → fordulólista → javaslat ellenőrző képekkel → vágólista → `klip.mjs` → átadás. Az egyszerű vágás is a `klip.mjs`-en megy. Bekerül: vágólista-referencia, profilkezelés (csak kérésre), a „legütősebb rész” és a kötegelt kérés menete, a borító/zárókép „ne noszogass” szabálya. A kézi ffmpeg-parancsok kikerülnek; a hibatáblázat marad.
+
+## 4. Hibakezelés
+
+| Helyzet | Viselkedés |
+|---|---|
+| Hibás vágólista | letöltés előtt megáll; magyar üzenet a hely megnevezésével (pl. „2. klip, 1. szakasz: az ig nem lehet korábbi a tolnál”) |
+| Hiányzó kép vagy profil | ugyanaz, mint fent |
+| 403, nsig, challenge | üzenet: frissítés (`telepit-… --frissit`) |
+| „Sign in to confirm you're not a bot” | üzenet: várni, majd a felhasználó engedélyével `--cookies-from-browser` |
+| Csonka szakasz | egy újrapróba, majd tartalék út |
+| ffmpeg-hiba | teljes kimenet a `naplo/` mappába; a jelentésben az utolsó 10 sor |
+| Sikertelen ellenőrzés | a klip a munkamappában marad; a jelentés megnevezi az eltérést |
+
+Félkész fájl nem kerül a `$OUT` mappába.
+
+## 5. Tesztelés
+
+- **Egységtesztek** (`deno test`, internet nélkül): `vagolista` (időformátumok, profil-összefésülés, minden hibaüzenet), `felirat` (tördelés, időeltolás több szakasznál és borítónál, javítások, `>>`/`[taps]` szűrése), `graf` (argumentumlisták jellemző vágólistákra), `fordulok` (fordulóhatárok egy kis minta-VTT-n).
+- **Integrációs teszt**: ffmpeg-gel generált 60 mp-es próbavideó (`testsrc2` + szinuszhang) helyi forrásként; minden mód végigrenderelve (több szakasz, áttűnés, a négy borítómód, zárókép, felirat, névkiírás, 9:16 kivágás, 1:1 elmosott); az `ellenorzes` minden kimenetre OK.
+- **Éles próba Windowson** egy 3 órás fórumvideón: a két meglévő klip a `klip.mjs`-sel; kétszakaszos klip áttűnéssel; 9:16 felirattal és névkiírással; kötegelt kérés 3–4 klippel; „legütősebb 30 mp”.
+- **macOS**: kipróbálatlan; a README jelzi.
+
+## Elfogadási feltételek
+
+1. A fenti vágólista-példa minden mezője működik, és az eredmény átmegy az ellenőrzésen.
+2. Minden kész klip −16 ±1 LUFS, csúcs ≤ −1 dBTP, sávhossz ±0,5 mp.
+3. Ugyanarra a videóra adott második kérés nem tölti le újra a feliratot, és a már letöltött szakaszt sem.
+4. Borító- és záróképre a skill nem kérdez rá, ha sem a kérés, sem a profil nem említi.
+5. Az `env.sh` jelzi a hiányzó yt-dlp-t Windowson.
+6. Az egység- és integrációs tesztek internet nélkül futnak és sikeresek.
