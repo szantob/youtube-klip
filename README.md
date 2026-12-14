@@ -109,7 +109,9 @@ Az integrációs teszt ffmpeg-gel generált próbavideón minden módot végigre
 
 ## Állapot
 
-- **Windows 11-en végigpróbálva** egy 3 órás fórumfelvételen: telepítés, felirat, átirat, fordulólista, szakaszletöltés, több szakasz áttűnéssel, borító és zárókép, felirat, névkiírás, 9:16 és 1:1, kötegelt kérés, −16 LUFS.
+- **Windows 11-en végigpróbálva** (2026. 12. 14.) egy 3 órás fórumfelvételen: telepítés, felirat, átirat és fordulólista (7 mp), szakaszletöltés, két szakasz áttűnéssel, borító és zárókép (`allokep`, `rausztatva`, `mindketto` beágyazott előnézeti képpel), égetett felirat, névkiírás, 9:16 kivágás az előnézeti képek alapján igazított `kozep`-pel, a legütősebb perc kiválasztása, kötegelt kérés. Minden klip `OK`, −16 ±0,4 LUFS, csúcs ≤ −1,27 dBTP. Az 1:1 formátum és az `elmosott` mód csak az integrációs tesztben futott.
+  - Időigény ezen a gépen: a szakaszletöltés a meghatározó, kb. 0,5–0,7 mp letöltés videóperc-másodpercenként (4 perces hozzászólás ≈ 2,5–3 perc), utána a kódolás formátumonként kb. 15–60 mp. Egy 1 perces 9:16-os, feliratos klip letöltéssel együtt kb. 70 mp; két szakaszos, két formátumú 3 perces klip kb. 5 perc.
+  - A gyorsítótár csak pontosan egyező szakaszt használ újra; egy már letöltött, a kért részt tartalmazó hosszabb szakaszt nem.
   - A winget nem mindig a `WinGet\Links` mappába tesz linket; az env.sh a `WinGet\Packages` alatti mappát is kezeli.
   - A YouTube szakaszletöltés közben gyakran bontja a kapcsolatot. A letöltés újracsatlakozik, csonka eredménynél újrapróbál, végül teljes letöltésre és helyi vágásra vált.
 - **macOS-en még kipróbálatlan.**
