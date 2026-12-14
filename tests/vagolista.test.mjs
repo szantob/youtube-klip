@@ -17,6 +17,14 @@ Deno.test('youtubeId', () => {
   assert.equal(youtubeId('https://www.youtube.com/shorts/xyz'), 'xyz');
   assert.equal(youtubeId('https://www.youtube.com/live/q1'), 'q1');
   assert.equal(youtubeId('https://example.com/'), null);
+  assert.equal(youtubeId('https://m.youtube.com/watch?v=abcDEF12345'), 'abcDEF12345');
+  assert.equal(youtubeId('https://www.youtube-nocookie.com/embed/abcDEF12345'), 'abcDEF12345');
+  // más host ?v= paramétere, hasonló nevű host, és útvonalként veszélyes azonosító nem megy át
+  assert.equal(youtubeId('https://example.com/watch?v=abcdefgh'), null);
+  assert.equal(youtubeId('https://notyoutu.be/abcdefgh'), null);
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=..'), null);
+  assert.equal(youtubeId('https://youtu.be/..%2F..%2Fx'), null);
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=C:abc123'), null);
 });
 
 Deno.test('minimális vágólista alapértékekkel', () => {

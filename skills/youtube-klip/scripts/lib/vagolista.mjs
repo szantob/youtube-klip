@@ -15,17 +15,24 @@ const ZARO_MODOK = ['allokep', 'rausztatva'];
 const FORMATUM_MODOK = ['illeszt', 'kivagas', 'elmosott'];
 const TILTOTT = /[/\\:*?"<>|]/;
 
+// Az azonosító a munkamappa neve lesz (path.join(WORK, id)), ezért csak YouTube-hostról, és csak
+// betű, szám, _ és - lehet benne (így nem léphet ki a munkamappából, és nem lehet benne meghajtó-előtag).
+const ID_MINTA = /^[A-Za-z0-9_-]{1,20}$/;
+
 export function youtubeId(url) {
+  let u;
   try {
-    const u = new URL(url);
-    if (u.hostname.endsWith('youtu.be')) return u.pathname.slice(1).split('/')[0] || null;
-    const v = u.searchParams.get('v');
-    if (v) return v;
-    const m = u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/);
-    return m ? m[1] : null;
+    u = new URL(url);
   } catch {
     return null;
   }
+  const h = u.hostname.toLowerCase();
+  const yt = h === 'youtube.com' || h.endsWith('.youtube.com') || h === 'youtube-nocookie.com' || h.endsWith('.youtube-nocookie.com');
+  const rov = h === 'youtu.be' || h === 'www.youtu.be';
+  let id = null;
+  if (rov) id = u.pathname.slice(1).split('/')[0] || null;
+  else if (yt) id = u.searchParams.get('v') || u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/)?.[1] || null;
+  return id && ID_MINTA.test(id) ? id : null;
 }
 
 export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, letezik = existsSync } = {}) {
