@@ -134,6 +134,21 @@ Deno.test('integráció', async (t) => {
       assert.ok(!existsSync(path.join(WORK, id, 'szakaszok')), 'nem indulhat letöltés');
     });
 
+    await t.step('más videó azonos nevű kész klipje az OUT-ban: 2-es kód már az előnézetnél, nincs felülírás', () => {
+      mkdirSync(OUT, { recursive: true });
+      writeFileSync(path.join(OUT, 'regi.mp4'), 'kamu');
+      const f = rovid('utkozes', {}, { nev: 'REGI', szakaszok: [{ tol: 3, ig: 5 }] });
+      for (const extra of [['--elonezet'], []]) {
+        const r = klip(f, ...extra);
+        assert.equal(r.status, 2, r.stdout + r.stderr);
+        assert.match(r.stderr, /Már van ilyen nevű kész klip/);
+        assert.match(r.stderr, /REGI\.mp4/);
+        assert.equal(readFileSync(path.join(OUT, 'regi.mp4'), 'utf8'), 'kamu');
+        assert.ok(!existsSync(path.join(MUNKA, 'szakaszok', '3.000-5.000.mp4')), 'nem indulhat letöltés');
+      }
+      rmSync(OUT, { recursive: true });
+    });
+
     await t.step('előnézet: képek, kész klip nélkül', () => {
       const r = klip(VL, '--elonezet');
       assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -175,6 +190,8 @@ Deno.test('integráció', async (t) => {
       }
       assert.ok(probe(path.join(OUT, 'indexkepes.mp4')).some((x) => x.disposition?.attached_pic === 1), 'nincs beágyazott előnézeti kép');
       assert.match(r.stdout, /OK\s+.*osszetett_9x16\.mp4/);
+      const kiadott = JSON.parse(readFileSync(path.join(MUNKA, 'kesz', 'kiadott.json'), 'utf8'));
+      assert.deepEqual([...kiadott].sort(), Object.keys(vart).sort());
     });
 
     await t.step('gyorsítótár: az előnézetben letöltött szakaszt nem vágja újra', () => {

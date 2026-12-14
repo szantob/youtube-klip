@@ -130,7 +130,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 | „vedd ki a közbeszólást” | a szakasz kettévágása, `"atmenet": "attunes"` |
 | „nagyobb/kisebb legyen a felirat” | jelenleg nem állítható; mondd meg |
 
-Újrafuttatáskor a már letöltött szakaszok nem töltődnek le újra, a kész fájl felülíródik.
+Újrafuttatáskor a már letöltött szakaszok nem töltődnek le újra, a kész fájl felülíródik (csak az, amelyiket ugyanennek a videónak a vágólistája készítette; más videó azonos nevű klipjénél a program 2-es kóddal megáll).
 
 ## 7. Átadás
 
@@ -180,6 +180,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A YouTube robotellenőrzést kér” | várj pár percet, és próbáld újra; ha marad, lásd lent: **Böngészősütik** |
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
+| „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való” (kilépési kód 2) | egy másik videóból már készült ilyen nevű klip: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |
 | „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`), majd újra; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |
