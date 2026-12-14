@@ -16,6 +16,7 @@ import { javit, feliratok, assKeszit, alapBetu, feliratSzoveg } from './lib/feli
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
 import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
+import { parseIdo, formatIdo } from './lib/ido.mjs';
 
 function kilep(kod, uzenetek) {
   for (const u of uzenetek) console.error(u);
@@ -71,6 +72,28 @@ const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve
 if (!terv) kilep(2, ['A vágólista hibás:', ...hibak.map((h) => `  - ${h}`)]);
 
 const munkaDir = path.join(WORK, terv.forras.id);
+
+// A videó hossza a felirat lépésben írt cim.txt-ből („<cím> | <hossz>”; a cím is tartalmazhat „ | ”-t).
+// Ha a hossz ismert, a videó vége utáni szakasz már letöltés előtt hiba (különben két szakaszpróba és egy
+// teljes letöltés után derülne ki). Ha nincs cim.txt, vagy nem értelmezhető, megyünk tovább.
+function videoHossz() {
+  try {
+    const sor = readFileSync(path.join(munkaDir, 'cim.txt'), 'utf8').split(/\r?\n/)[0];
+    const i = sor.lastIndexOf(' | ');
+    return i < 0 ? NaN : parseIdo(sor.slice(i + 3));
+  } catch {
+    return NaN;
+  }
+}
+if (terv.forras.tipus === 'youtube') {
+  const hossz = videoHossz();
+  if (Number.isFinite(hossz)) {
+    const tul = terv.klipek.flatMap((k) => k.szakaszok.flatMap((s, i) => (s.ig > hossz + 1
+      ? [`${k.nev} ${i + 1}. szakasza (${formatIdo(s.ig)}) a videó vége (${formatIdo(hossz)}) után ér véget`]
+      : [])));
+    if (tul.length) kilep(2, ['A vágólista hibás:', ...tul.map((h) => `  - ${h}`)]);
+  }
+}
 try {
   // Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
   if (terv.klipek.some((k) => k.felirat || k.nevkiiras) && !ffmpegAssVan()) kilep(2, [ASS_HIANY]);

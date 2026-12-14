@@ -122,6 +122,18 @@ Deno.test('integráció', async (t) => {
       }
     });
 
+    await t.step('YouTube-szakasz a videó vége után: hiba letöltés nélkül (cim.txt)', () => {
+      const id = 'kamuVideo01';
+      mkdirSync(path.join(WORK, id), { recursive: true });
+      writeFileSync(path.join(WORK, id, 'cim.txt'), 'Fórum | 2. rész | 0:30\n');
+      const f = path.join(tmp, 'tulvege.json');
+      writeFileSync(f, JSON.stringify({ forras: `https://www.youtube.com/watch?v=${id}`, klipek: [{ nev: 'tul', szakaszok: [{ tol: '0:20', ig: '0:45' }] }] }));
+      const r = klip(f, '--elonezet');
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /tul 1\. szakasza \(0:00:45\.000\) a videó vége \(0:00:30\.000\) után ér véget/);
+      assert.ok(!existsSync(path.join(WORK, id, 'szakaszok')), 'nem indulhat letöltés');
+    });
+
     await t.step('előnézet: képek, kész klip nélkül', () => {
       const r = klip(VL, '--elonezet');
       assert.equal(r.status, 0, r.stdout + r.stderr);
