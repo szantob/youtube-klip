@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { statSync, copyFileSync } from 'node:fs';
+import { statSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { youtubeHiba, szakaszFajl, szakaszLetolt, folyamat } from '../skills/youtube-klip/scripts/lib/letoltes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
 import { savHosszak, videoAdat } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
@@ -145,6 +145,25 @@ Deno.test('yt-dlp: a csendfigyelő leállította a szakaszletöltést → újrap
     assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s)), /teljes letöltés/);
     assert.equal(cs.hivasok.length, 3);
     assert.ok(naplo.some((s) => /nem adott jelet/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('gyorsítótár: feljegyzés (forras.json) nélküli régi munkamappa szakaszai és teljes.mp4-e megmarad', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const m = path.join(dir, 'm');
+  mkdirSync(path.join(m, 'szakaszok'), { recursive: true });
+  futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=7',
+    '-f', 'lavfi', '-i', 'sine=duration=7', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', szakaszFajl(m, 5, 12)]);
+  writeFileSync(path.join(m, 'teljes.mp4'), 'régi teljes letöltés');
+  const cs = ytCsonk(1, 'ERROR: nem szabadna letölteni\n');
+  try {
+    assert.equal(szakaszLetolt(YT, 5, 12, m), szakaszFajl(m, 5, 12));
+    assert.equal(cs.hivasok.length, 0, 'a meglévő jó szakaszt újra letöltötte');
+    assert.ok(existsSync(path.join(m, 'teljes.mp4')), 'a teljes.mp4-et törölte');
+    assert.ok(existsSync(path.join(m, 'szakaszok', 'forras.json')), 'a feljegyzést meg kell írni');
   } finally {
     cs.vissza();
     Deno.removeSync(dir, { recursive: true });

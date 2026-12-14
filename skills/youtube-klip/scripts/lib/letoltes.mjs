@@ -85,7 +85,7 @@ function ytTeljes(url, munkaDir) {
 
 // A szakaszfájl neve csak a tol/ig-ből áll, a munkamappa pedig a terv id-jéből (helyi forrásnál a fájlnévből),
 // így két azonos nevű helyi fájl, vagy a helyben lecserélt fájl, ugyanazt a mappát kapja. Ezért a szakaszok/
-// mellé feljegyezzük a forrás azonosítóját; ha más forrás jön, a régi szakaszokat (és a teljes letöltést) töröljük.
+// mellé feljegyezzük a forrás azonosítóját; ha más helyi forrás jön, a régi szakaszokat (és a teljes letöltést) töröljük.
 function forrasAzonosito(forras) {
   if (forras.tipus !== 'helyi') return { tipus: forras.tipus, id: forras.id ?? forras.ertek };
   try {
@@ -105,6 +105,12 @@ function gyorsitotarForras(forras, munkaDir, naplo) {
     regi = readFileSync(jel, 'utf8');
   } catch { /* még nincs feljegyzés */ }
   if (regi === most) return;
+  // Feljegyzés nélküli (régebbi) munkamappa, vagy nem helyi forrás (a mappa neve a videó azonosítója,
+  // tehát nem keveredhet): a meglévő szakaszokat és a teljes letöltést megtartjuk, csak feljegyzünk.
+  if (regi === null || forras.tipus !== 'helyi') {
+    writeFileSync(jel, most, 'utf8');
+    return;
+  }
   const regiek = readdirSync(dir).filter((n) => n !== 'forras.json');
   if (regiek.length || existsSync(path.join(munkaDir, 'teljes.mp4'))) {
     naplo('A munkamappában korábbi, más forrásból (vagy azóta módosult fájlból) készült szakaszok vannak; ezeket törlöm, és újra elkészítem.');
