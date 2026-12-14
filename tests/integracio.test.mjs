@@ -5,7 +5,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync, writeFileSync, mkdirSync, copyFileSync, readdirSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, readFileSync } from 'node:fs';
 
 const KLIP = fileURLToPath(new URL('../skills/youtube-klip/scripts/klip.mjs', import.meta.url));
 const tmp = Deno.makeTempDirSync({ prefix: 'yk-int-' });
@@ -80,6 +80,15 @@ Deno.test('előnézet: képek, kész klip nélkül', () => {
     assert.ok(el.includes(f), `hiányzik: ${f} (${el.join(', ')})`);
   }
   assert.ok(!existsSync(OUT) || readdirSync(OUT).length === 0, 'előnézetben nem készülhet klip');
+  const szf = path.join(MUNKA, 'elonezet', 'osszetett.felirat.txt');
+  const szoveg = readFileSync(szf, 'utf8');
+  assert.match(szoveg, /^Klip: osszetett$/m);
+  assert.match(szoveg, /^Névkiírás: Teszt Elek – próbabábu$/m);
+  assert.match(szoveg, /^Tördelés: 16:9 szerint; a 9:16, 1:1 változatban/m);
+  assert.match(szoveg, /^\d+:\d\d\.\d  .*szo20 Javított szo22/m);
+  assert.doesNotMatch(szoveg, /szo21/);
+  assert.ok(!el.includes('egyszeru.felirat.txt'), 'felirat nélküli klipnek nem kell szövegfájl');
+  assert.ok(r.stdout.includes(`Felirat szövege: ${szf}`), r.stdout);
   szakaszIdo = statSync(SZAKASZ).mtimeMs;
 });
 

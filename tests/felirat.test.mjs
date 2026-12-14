@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { javit, sorokra, feliratok, assKeszit, alapBetu, MAX_SOR } from '../skills/youtube-klip/scripts/lib/felirat.mjs';
+import { javit, sorokra, feliratok, assKeszit, alapBetu, feliratSzoveg, MAX_SOR } from '../skills/youtube-klip/scripts/lib/felirat.mjs';
 import { idovonal } from '../skills/youtube-klip/scripts/lib/idovonal.mjs';
 
 const kozel = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
@@ -108,4 +108,59 @@ Deno.test('assKeszit: fejléc, felirat, névkiírás', () => {
 Deno.test('alapBetu', () => {
   assert.equal(alapBetu('darwin'), 'Helvetica');
   assert.equal(alapBetu('win32'), 'Arial');
+});
+
+Deno.test('feliratSzoveg: fejléc, névkiírás, egy felirat soronként, tizedmásodperces idő', () => {
+  const sz = feliratSzoveg({
+    nev: 'Kovacs_Anna',
+    szakaszok: [{ tol: 10637.44, ig: 10692 }, { tol: 10700, ig: 10712.96 }],
+    hossz: 72.5,
+    nevkiiras: { nev: 'Kovács Anna', titulus: 'országgyűlési képviselő' },
+    cuek: [
+      { kezd: 8.44, veg: 10, sorok: ['itt nőttek fel a gyermekei', 'Hódmezővásárhelyen,'] },
+      { kezd: 59.96, veg: 61, sorok: ['Köszönöm.'] },
+      { kezd: 723.04, veg: 725, sorok: ['Vége.'] },
+    ],
+    aranyok: ['16:9'],
+  });
+  assert.equal(sz, [
+    'Klip: Kovacs_Anna',
+    'Szakaszok (forrásidő): 2:57:17.4–2:58:12.0, 2:58:20.0–2:58:33.0',
+    'Hossz: 1:12.5',
+    'Névkiírás: Kovács Anna – országgyűlési képviselő',
+    '',
+    '0:08.4  itt nőttek fel a gyermekei Hódmezővásárhelyen,',
+    '1:00.0  Köszönöm.',
+    '12:03.0  Vége.',
+    '',
+  ].join('\n'));
+});
+
+Deno.test('feliratSzoveg: titulus és névkiírás nélkül, üres felirat', () => {
+  const alap = { nev: 'x', szakaszok: [{ tol: 5, ig: 15 }], cuek: [], aranyok: ['16:9'] };
+  const a = feliratSzoveg({ ...alap, nevkiiras: { nev: 'Teszt Elek', titulus: '' } });
+  assert.match(a, /^Névkiírás: Teszt Elek$/m);
+  assert.match(a, /^Szakaszok \(forrásidő\): 0:05\.0–0:15\.0$/m);
+  assert.match(a, /\(a szakaszokban nincs felirat\)/);
+  const b = feliratSzoveg(alap);
+  assert.doesNotMatch(b, /Névkiírás|Hossz/);
+});
+
+Deno.test('feliratSzoveg: eltérő sorhosszú formátumoknál megjegyzés', () => {
+  const alap = { nev: 'x', szakaszok: [{ tol: 5, ig: 15 }], cuek: [{ kezd: 1, veg: 2, sorok: ['a'] }] };
+  assert.match(feliratSzoveg({ ...alap, aranyok: ['16:9', '9:16', '1:1'] }), /^Tördelés: 16:9 szerint; a 9:16, 1:1 változatban a szöveg ugyanaz, csak máshol törik\.$/m);
+  assert.match(feliratSzoveg({ ...alap, aranyok: ['9:16', '16:9'] }), /^Tördelés: 9:16 szerint; a 16:9 változatban/m);
+  assert.doesNotMatch(feliratSzoveg({ ...alap, aranyok: ['9:16', '1:1'] }), /Tördelés/);
+  assert.doesNotMatch(feliratSzoveg({ ...alap, aranyok: ['16:9'] }), /Tördelés/);
+});
+
+Deno.test('feliratSzoveg: a javítás után égetett szöveget mutatja', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 100, ig: 110 }] }));
+  const sz = [
+    { t: 100.2, w: 'itt' }, { t: 100.5, w: 'nőttek' }, { t: 100.8, w: 'fel' },
+    { t: 101.1, w: 'Hód' }, { t: 101.4, w: 'mező' }, { t: 101.7, w: 'vásárhelyen,' }, { t: 102, w: 'aztán.' },
+  ];
+  const cuek = feliratok(javit(sz, { 'Hód mező vásárhelyen': 'Hódmezővásárhelyen' }), tv, '16:9');
+  const s = feliratSzoveg({ nev: 'x', szakaszok: [{ tol: 100, ig: 110 }], cuek, aranyok: ['16:9'] });
+  assert.match(s, /^0:00\.2  itt nőttek fel Hódmezővásárhelyen, aztán\.$/m);
 });

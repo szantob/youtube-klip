@@ -145,3 +145,29 @@ export function assKeszit({ cuek, nevkiiras, tv, formatum, betu }) {
   }
   return sorok.join('\n') + '\n';
 }
+
+// Időpont tizedmásodpercre: "0:08.4", "12:03.0", "2:57:11.4".
+function tizedIdo(sec) {
+  const t = Math.round(sec * 10);
+  const h = Math.floor(t / 36000), m = Math.floor(t / 600) % 60;
+  const s = `${String(Math.floor(t / 10) % 60).padStart(2, '0')}.${t % 10}`;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+// Az előnézethez: a klip égetett feliratának szövege jóváhagyásra (a cuek a feliratok() kimenete, az első
+// formátum tördelésével). Fejléc, majd feliratonként egy sor: kimeneti kezdőidő, két szóköz, szöveg.
+export function feliratSzoveg({ nev, szakaszok, hossz = null, nevkiiras = null, cuek, aranyok = [] }) {
+  const sorok = [
+    `Klip: ${nev}`,
+    `Szakaszok (forrásidő): ${szakaszok.map((s) => `${tizedIdo(s.tol)}–${tizedIdo(s.ig)}`).join(', ')}`,
+  ];
+  if (hossz !== null) sorok.push(`Hossz: ${tizedIdo(hossz)}`);
+  if (nevkiiras) sorok.push(`Névkiírás: ${nevkiiras.nev}${nevkiiras.titulus ? ` – ${nevkiiras.titulus}` : ''}`);
+  const [elso, ...tobbi] = aranyok;
+  const elter = [...new Set(tobbi.filter((a) => MAX_SOR[a] !== MAX_SOR[elso]))];
+  if (elter.length) sorok.push(`Tördelés: ${elso} szerint; a ${elter.join(', ')} változatban a szöveg ugyanaz, csak máshol törik.`);
+  sorok.push('');
+  if (cuek.length) for (const c of cuek) sorok.push(`${tizedIdo(c.kezd)}  ${c.sorok.join(' ')}`);
+  else sorok.push('(a szakaszokban nincs felirat)');
+  return sorok.join('\n') + '\n';
+}

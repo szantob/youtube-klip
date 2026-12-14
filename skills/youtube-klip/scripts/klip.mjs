@@ -12,7 +12,7 @@ import { tervKeszit } from './lib/vagolista.mjs';
 import { idovonal } from './lib/idovonal.mjs';
 import { szakaszLetolt } from './lib/letoltes.mjs';
 import { szavakBeolvas } from './lib/szavak.mjs';
-import { javit, feliratok, assKeszit, alapBetu } from './lib/felirat.mjs';
+import { javit, feliratok, assKeszit, alapBetu, feliratSzoveg } from './lib/felirat.mjs';
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
 import { videoAdat, loudnormJson, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
@@ -106,14 +106,24 @@ function mintaIdo(klip, tv, cuek) {
 
 const jelentes = [];
 const kepek = [];
+const feliratSzovegek = [];
 terv.klipek.forEach((klip, ki) => {
   try {
     const tv = idovonal(klip);
     const bemenetek = { szakaszok: klip.szakaszok.map((s) => szakaszLetolt(terv.forras, s.tol, s.ig, munkaDir, console.log)) };
     const forras = videoAdat(bemenetek.szakaszok[0]);
     let mert = null;
-    if (elonezet) szakaszKepek(klip, forras, bemenetek, tv, kepek);
-    else {
+    if (elonezet) {
+      szakaszKepek(klip, forras, bemenetek, tv, kepek);
+      // Jóváhagyásra: a felirat szövege úgy, ahogy beég (javítások után, az első formátum tördelésével).
+      if (klip.felirat) {
+        const aranyok = klip.formatumok.map((f) => f.arany);
+        const cuek = feliratok(javit(atirat(), klip.felirat.javitasok), tv, aranyok[0]);
+        const fajl = path.join(munkaDir, 'elonezet', `${klip.nev}.felirat.txt`);
+        writeFileSync(fajl, feliratSzoveg({ nev: klip.nev, szakaszok: klip.szakaszok, hossz: tv.teljes, nevkiiras: klip.nevkiiras, cuek, aranyok }), 'utf8');
+        feliratSzovegek.push(fajl);
+      }
+    } else {
       mert = loudnormJson(ffmpeg(grafKeszit({ klip, bemenetek, mod: 'hang' }), `${klip.nev}_hangmeres`).hiba);
       if (!mert) throw new Error('A hangmérés nem adott eredményt.');
     }
@@ -154,6 +164,7 @@ if (elonezet && kepek.length) {
   console.log('ELŐNÉZET');
   for (const k of kepek) console.log(`  ${k}`);
 }
+for (const f of feliratSzovegek) console.log(`Felirat szövege: ${f}`);
 let rossz = 0;
 for (const j of jelentes) {
   if (j.ok) {
