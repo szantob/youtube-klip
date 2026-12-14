@@ -47,10 +47,11 @@ Deno.test('helyi forrás', () => {
 });
 
 Deno.test('szakaszhibák', () => {
-  hibaval(egy({ szakaszok: [{ tol: '1:30', ig: '1:00' }] }), '1. klip, 1. szakasz: az ig nem lehet korábbi a tolnál');
+  hibaval(egy({ szakaszok: [{ tol: '1:30', ig: '1:00' }] }), '1. klip, 1. szakasz: az ig legyen későbbi a tolnál');
+  hibaval(egy({ szakaszok: [{ tol: '1:00', ig: '1:00' }] }), 'az ig legyen későbbi a tolnál');
   hibaval(egy({ szakaszok: [{ tol: 'x', ig: '1:00' }] }), 'érvénytelen tol');
   hibaval(egy({ szakaszok: [] }), 'nincs megadva szakasz');
-  hibaval(egy({ atmenet: 'attunes', szakaszok: [{ tol: 1, ig: 1.5 }, { tol: 5, ig: 9 }] }), 'áttűnéshez legalább 0.6 mp');
+  hibaval(egy({ atmenet: 'attunes', szakaszok: [{ tol: 1, ig: 1.5 }, { tol: 5, ig: 9 }] }), 'áttűnéshez 0,6 mp-nél hosszabb szakasz kell');
   hibaval(egy({ atmenet: 'csuszas' }), 'ismeretlen atmenet');
 });
 
@@ -85,6 +86,18 @@ Deno.test('kiegészítő hibák', () => {
   hibaval(egy({ borito: { kep: 'b.png' } }), 'nincs ilyen kép', { ...opt, letezik: (p) => !p.endsWith('b.png') });
   hibaval(egy({ nevkiiras: {} }), 'hiányzik a nev');
   hibaval(egy({ felirat: { javitasok: ['x'] } }), 'a javitasok legyen');
+});
+
+Deno.test('további ellenőrzések: névkiírás a klip után, titulus, arany, ráúsztatott képek', () => {
+  const tiz = { szakaszok: [{ tol: 0, ig: 10 }] };
+  hibaval(egy({ ...tiz, nevkiiras: { nev: 'X', tol: 50 } }), 'a névkiírás a klip vége után kezdődne');
+  hibaval(egy({ nevkiiras: { nev: 'X', titulus: 7 } }), 'a titulus szöveg legyen');
+  hibaval(egy({ formatumok: [{ arany: 'constructor' }] }), 'ismeretlen arany');
+  hibaval(egy({ formatumok: [{ arany: 'toString' }] }), 'ismeretlen arany');
+  hibaval(egy({ ...tiz, borito: { kep: 'b.png', mod: 'rausztatva', hossz: 6 }, zaro: { kep: 'z.png', mod: 'rausztatva', hossz: 6 } }),
+    'a ráúsztatott borító és zárókép együtt hosszabb a klipnél');
+  const { hibak } = tervKeszit(egy({ ...tiz, borito: { kep: 'b.png', mod: 'rausztatva', hossz: 4 }, zaro: { kep: 'z.png', mod: 'rausztatva', hossz: 5 } }), opt);
+  assert.deepEqual(hibak, []);
 });
 
 Deno.test('formátumok', () => {

@@ -97,8 +97,8 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
         if (Number.isNaN(tol)) hiba(sh, `érvénytelen tol: ${s?.tol}`);
         if (Number.isNaN(ig)) hiba(sh, `érvénytelen ig: ${s?.ig}`);
         if (Number.isNaN(tol) || Number.isNaN(ig)) return;
-        if (ig <= tol) hiba(sh, 'az ig nem lehet korábbi a tolnál');
-        else if (atmenet === 'attunes' && ig - tol <= 2 * ATTUNES) hiba(sh, `áttűnéshez legalább ${2 * ATTUNES} mp hosszú szakasz kell`);
+        if (ig <= tol) hiba(sh, 'az ig legyen későbbi a tolnál');
+        else if (atmenet === 'attunes' && ig - tol <= 2 * ATTUNES) hiba(sh, `áttűnéshez ${String(2 * ATTUNES).replace('.', ',')} mp-nél hosszabb szakasz kell`);
         else szakaszok.push({ tol, ig });
       });
     }
@@ -107,7 +107,10 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
 
     const borito = kepBeallitas(mezo(k, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs);
     const zaro = kepBeallitas(mezo(k, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs);
-    const nevkiiras = nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`);
+    if (borito?.mod === 'rausztatva' && zaro?.mod === 'rausztatva' && borito.hossz + zaro.hossz > torzs) {
+      hiba(hely, 'a ráúsztatott borító és zárókép együtt hosszabb a klipnél');
+    }
+    const nevkiiras = nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`, torzs);
     const felirat = feliratBeallitas(mezo(k, 'felirat'), `${hely}, felirat`);
     const formatumok = formatumBeallitas(mezo(k, 'formatumok'), `${hely}, formatumok`);
     if (nevRendben) {
@@ -158,7 +161,7 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     return { kep, mod, hossz };
   }
 
-  function nevBeallitas({ ertek }, hely) {
+  function nevBeallitas({ ertek }, hely, torzs) {
     if (ertek === undefined || ertek === null) return null;
     if (typeof ertek !== 'object') {
       hiba(hely, 'nem objektum');
@@ -172,6 +175,14 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     const tol = ertek.tol ?? 1, hossz = ertek.hossz ?? 5;
     if (typeof tol !== 'number' || tol < 0 || typeof hossz !== 'number' || !(hossz > 0)) {
       hiba(hely, 'a tol és a hossz nemnegatív, illetve pozitív szám (mp)');
+      return null;
+    }
+    if (torzs > 0 && tol >= torzs) {
+      hiba(hely, 'a névkiírás a klip vége után kezdődne');
+      return null;
+    }
+    if (ertek.titulus !== undefined && typeof ertek.titulus !== 'string') {
+      hiba(hely, 'a titulus szöveg legyen');
       return null;
     }
     return { nev, titulus: ertek.titulus ?? '', tol, hossz };
@@ -197,7 +208,7 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     const latott = new Set();
     return lista.flatMap((f, fi) => {
       const fh = `${hely}, ${fi + 1}.`;
-      const alap = FORMATUMOK[f?.arany];
+      const alap = Object.hasOwn(FORMATUMOK, f?.arany) ? FORMATUMOK[f.arany] : null;
       if (!alap) {
         hiba(fh, `ismeretlen arany: ${f?.arany} (16:9 | 9:16 | 1:1)`);
         return [];

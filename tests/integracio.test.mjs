@@ -73,7 +73,7 @@ Deno.test('integráció', async (t) => {
       writeFileSync(rossz, JSON.stringify({ forras: 'forras.mp4', klipek: [{ nev: 'x', szakaszok: [{ tol: 20, ig: 10 }] }] }));
       const r = klip(rossz);
       assert.equal(r.status, 2, r.stdout + r.stderr);
-      assert.match(r.stderr, /1\. klip, 1\. szakasz: az ig nem lehet korábbi a tolnál/);
+      assert.match(r.stderr, /1\. klip, 1\. szakasz: az ig legyen későbbi a tolnál/);
       assert.ok(!existsSync(path.join(MUNKA, 'szakaszok')), 'hibás vágólistánál nem indulhat letöltés');
     });
 
