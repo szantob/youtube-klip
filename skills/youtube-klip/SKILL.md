@@ -88,6 +88,7 @@ A `.szavak.txt`-ből:
 | `klipek[].formatumok` | `[{ "arany": "16:9" }, { "arany": "9:16", "kozep": 0.42 }, { "arany": "1:1", "mod": "elmosott" }]` |
 
 - Hiányzó mező = az a kiegészítő nincs. A hangerő mindig −16 LUFS.
+- Profilnál a klip `borito`/`zaro`/`nevkiiras`/`felirat` objektuma a profiléval összefésülődik: elég a módosított kulcs (pl. `"nevkiiras": { "tol": 3 }` megtartja a profil titulusát); `null` kikapcsolja. A `formatumok` lista egészben cserélődik.
 - **Borító és zárókép csak akkor**, ha a felhasználó kéri, vagy a profil tartalmazza. **Ne kérdezz rá, ne ajánld fel.** Ha csak „borítóval” a kérés: `allokep`, 3 mp. Ha a profilban van, de most nem kell: `"borito": null`.
 - **Felirat-javítások:** a `.sorok.txt`-ben a klip szakaszait átfutva gyűjtsd ki az elírt neveket és szavakat (pontos egyezés, kis- és nagybetű számít).
 - **Álló és négyzetes formátum:** a `kozep` a kivágás közepe a kép szélességében (0–1). Becsüld meg az első előnézeti képről, hol áll a beszélő; ha mozog vagy több ember kell, `"mod": "elmosott"`.
@@ -105,7 +106,7 @@ Nézd meg a kiírt képeket (Read eszköz): `<nev>_<i>_eleje/vege.jpg` – a sza
 
 **Feliratos klipnél a szöveget is hagyasd jóvá** – az automatikus felirat a neveket, helyneveket gyakran félrehallja („Hód mező vásárhelyen” = „Hódmezővásárhelyen”). Az előnézet kiírja: `Felirat szövege: …/elonezet/<nev>.felirat.txt`. Olvasd be (Read eszköz), és másold be a felhasználónak sima szövegként, a fejléc adataival (szakaszok, hossz, névkiírás). Emeld ki a gyanús szavakat (furcsa név, helynév, értelmetlen szókapcsolat), és kérdezd meg: „Ez hangzik el? Van javítanivaló?” Végső vágás csak a rábólintás után.
 
-Ha javít: a klip `felirat.javitasok` mezőjébe írd, kulcsként a `.felirat.txt`-ben látott szósort, a szavak végéről az írásjeleket elhagyva (pl. `{ "Hód mező vásárhelyen": "Hódmezővásárhelyen" }`; pontos egyezés, kis- és nagybetű számít). A klip saját `felirat` mezője a profilét felülírja: a profil javításait is másold bele. Futtasd újra az előnézetet (gyors, a szakaszok megvannak), és mutasd meg a megváltozott sorokat. Ha a felhasználó kéri, a javítás a személy profiljába is kerüljön (`felirat.javitasok`, lásd Profilok).
+Ha javít: a klip `felirat.javitasok` mezőjébe írd, kulcsként a `.felirat.txt`-ben látott szósort, a szavak végéről az írásjeleket elhagyva (pl. `{ "Hód mező vásárhelyen": "Hódmezővásárhelyen" }`; pontos egyezés, kis- és nagybetű számít). A klip javításai a profil javításaihoz adódnak (a profilét nem kell bemásolni). Futtasd újra az előnézetet (gyors, a szakaszok megvannak), és mutasd meg a megváltozott sorokat. Ha a felhasználó kéri, a javítás a személy profiljába is kerüljön (`felirat.javitasok`, lásd Profilok).
 
 ## 5. Összeállítás
 

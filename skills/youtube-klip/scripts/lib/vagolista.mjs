@@ -14,6 +14,7 @@ const BORITO_MODOK = ['allokep', 'rausztatva', 'indexkep', 'mindketto'];
 const ZARO_MODOK = ['allokep', 'rausztatva'];
 const FORMATUM_MODOK = ['illeszt', 'kivagas', 'elmosott'];
 const TILTOTT = /[/\\:*?"<>|]/;
+const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 // Az azonosító a munkamappa neve lesz (path.join(WORK, id)), ezért csak YouTube-hostról, és csak
 // betű, szám, _ és - lehet benne (így nem léphet ki a munkamappából, és nem lehet benne meghajtó-előtag).
@@ -79,11 +80,19 @@ export function tervKeszit(vl, { vagolistaDir, profilok = {}, letezik = existsSy
     return profilok[pid];
   }
 
-  // klip mezője felülírja a profilét; a null kikapcsolja
+  // A klip mezője felülírja a profilét; a null (és a false) kikapcsolja. Ha mindkettő objektum, egy szint
+  // mélyen összefésülődnek (a klipé az erősebb), a felirat javításai pedig összeadódnak; a felirat: true a profil
+  // feliratbeállítását veszi át. A dir a kép mappája: a vágólistáé, ha a klip saját kep-et ad, különben a profilé.
   function mezo(k, p, kulcs) {
-    if (Object.hasOwn(k, kulcs)) return { ertek: k[kulcs], dir: vagolistaDir };
-    if (p?.adat && Object.hasOwn(p.adat, kulcs)) return { ertek: p.adat[kulcs], dir: p.dir };
-    return { ertek: undefined, dir: null };
+    const vanP = !!p?.adat && Object.hasOwn(p.adat, kulcs);
+    const pe = vanP ? p.adat[kulcs] : undefined;
+    if (!Object.hasOwn(k, kulcs)) return vanP ? { ertek: pe, dir: p.dir } : { ertek: undefined, dir: null };
+    const ke = k[kulcs];
+    if (kulcs === 'felirat' && ke === true && obj(pe)) return { ertek: pe, dir: p.dir };
+    if (!obj(ke) || !obj(pe)) return { ertek: ke, dir: vagolistaDir };
+    const ertek = { ...pe, ...ke };
+    if (kulcs === 'felirat' && obj(pe.javitasok) && obj(ke.javitasok)) ertek.javitasok = { ...pe.javitasok, ...ke.javitasok };
+    return { ertek, dir: Object.hasOwn(ke, 'kep') ? vagolistaDir : p.dir };
   }
 
   function klipTerv(k, hely) {

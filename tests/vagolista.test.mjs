@@ -160,6 +160,31 @@ Deno.test('profil klipenként: a klip saját profilja, a felső szintű csak ala
   hibaval(egy({ profil: 5 }), 'a profil', o);
 });
 
+Deno.test('profil: a klip objektuma egy szint mélyen összefésül a profiléval', () => {
+  const adat = {
+    nev: 'Kovács Anna',
+    nevkiiras: { titulus: 'országgyűlési képviselő' },
+    borito: { kep: 'b.png' },
+    felirat: { javitasok: { A: 'B' } },
+  };
+  const o = { ...opt, profilok: { kovacs: { adat, dir: path.resolve('/p') } } };
+  const klipje = (k) => {
+    const { terv, hibak } = tervKeszit(egy(k, { profil: 'kovacs' }), o);
+    assert.deepEqual(hibak, []);
+    return terv.klipek[0];
+  };
+  assert.deepEqual(klipje({ nevkiiras: { tol: 3 } }).nevkiiras, { nev: 'Kovács Anna', titulus: 'országgyűlési képviselő', tol: 3, hossz: 5 });
+  assert.deepEqual(klipje({ borito: { hossz: 2 } }).borito, { kep: path.resolve('/p', 'b.png'), mod: 'allokep', hossz: 2 });
+  // saját kép a vágólista mappájából
+  assert.equal(klipje({ borito: { kep: 'sajat.png' } }).borito.kep, path.resolve('/vl', 'sajat.png'));
+  assert.deepEqual(klipje({ felirat: true }).felirat, { javitasok: { A: 'B' } });
+  assert.deepEqual(klipje({ felirat: { javitasok: { C: 'D' } } }).felirat, { javitasok: { A: 'B', C: 'D' } });
+  assert.equal(klipje({ nevkiiras: null }).nevkiiras, null);
+  assert.equal(klipje({ felirat: false }).felirat, null);
+  // profil nélkül a felirat: true üres javításlista
+  assert.deepEqual(tervKeszit(egy({ felirat: true }), opt).terv.klipek[0].felirat, { javitasok: {} });
+});
+
 Deno.test('kimeneti fájlnév-ütközés (kis- és nagybetűtől függetlenül)', () => {
   const sz = [{ tol: 0, ig: 1 }];
   const ket = (k1, k2) => ({ forras: URL1, klipek: [{ szakaszok: sz, ...k1 }, { szakaszok: sz, ...k2 }] });
