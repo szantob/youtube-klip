@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { statSync } from 'node:fs';
-import { youtubeHiba, szakaszFajl, szakaszLetolt } from '../skills/youtube-klip/scripts/lib/letoltes.mjs';
+import { copyFileSync } from 'node:fs';
+import { youtubeHiba, szakaszFajl, szakaszLetolt, folyamat } from '../skills/youtube-klip/scripts/lib/letoltes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
 import { savHosszak } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
 
@@ -30,4 +31,64 @@ Deno.test('helyi forrás: vágás és gyorsítótár', () => {
   assert.equal(statSync(f).mtimeMs, ido, 'a meglévő jó szakaszt nem szabad újravágni');
   assert.throws(() => szakaszLetolt(forras, 15, 30, path.join(dir, 'm')), /rövidebb/);
   Deno.removeSync(dir, { recursive: true });
+});
+
+// yt-dlp helyett csonk: a hívásokat rögzíti, a megadott kilépési kóddal és stderr-rel tér vissza,
+// és ha kap mintafájlt, azt „letölti” a -P/-o szerinti helyre. Más programot a valódi futtat indít.
+function ytCsonk(kod, hiba, minta = null) {
+  const hivasok = [];
+  const eredeti = folyamat.futtat;
+  folyamat.futtat = (cmd, args, opts) => {
+    if (cmd !== 'yt-dlp') return eredeti(cmd, args, opts);
+    hivasok.push(args);
+    if (minta) {
+      const dir = args[args.indexOf('-P') + 1], nev = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
+      copyFileSync(minta, path.join(dir, nev));
+    }
+    return { kod, ki: '', hiba };
+  };
+  return { hivasok, vissza: () => { folyamat.futtat = eredeti; } };
+}
+const YT = { tipus: 'youtube', ertek: 'https://www.youtube.com/watch?v=abc', id: 'abc' };
+
+Deno.test('yt-dlp: WARNING-sor és 0-s kilépés → a letöltés sikeres, nem hiba', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const minta = path.join(dir, 'minta.mp4');
+  futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=7',
+    '-f', 'lavfi', '-i', 'sine=duration=7', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', minta]);
+  const cs = ytCsonk(0, 'WARNING: [youtube] abc: nsig extraction failed: You may experience throttling for some formats\n' +
+    'WARNING: [youtube] abc: n challenge solving failed: Some formats may be missing\n', minta);
+  try {
+    const f = szakaszLetolt(YT, 5, 12, path.join(dir, 'm'));
+    assert.equal(f, szakaszFajl(path.join(dir, 'm'), 5, 12));
+    assert.equal(cs.hivasok.length, 1);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: ERROR-sor és 1-es kilépés → magyar YouTube-hibaüzenet', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'WARNING: [youtube] abc: valami\nERROR: unable to download video data: HTTP Error 403: Forbidden\n');
+  try {
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm')), /A YouTube elutasította a letöltést\. Frissítsd a yt-dlp-t/);
+    assert.equal(cs.hivasok.length, 1);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: hibás futásnál a WARNING-sorok nem számítanak a besorolásban', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'WARNING: [youtube] abc: nsig extraction failed\nERROR: [download] Got error: timed out\n');
+  try {
+    // nem YouTube-elutasítás: két próba, aztán a tartalék út (teljes letöltés) is elbukik az általános üzenettel
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm')), /A teljes letöltés sikertelen/);
+    assert.equal(cs.hivasok.length, 3);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
 });

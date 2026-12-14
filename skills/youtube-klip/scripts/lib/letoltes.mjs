@@ -11,6 +11,9 @@ const RECONNECT = 'ffmpeg_i:-reconnect 1 -reconnect_streamed 1 -reconnect_on_net
 const FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'];
 const utolsoSorok = (s, n = 3) => s.trim().split('\n').slice(-n).join(' | ');
 
+// A külső programokat ezen át indítja; a tesztek a yt-dlp helyére csonkot tehetnek.
+export const folyamat = { futtat };
+
 export function youtubeHiba(stderr) {
   if (/Sign in to confirm/i.test(stderr)) {
     return 'A YouTube robotellenőrzést kér. Várj pár percet, és próbáld újra; ha marad, kérdezd meg a felhasználót, használhatók-e a böngésző sütijei (--cookies-from-browser).';
@@ -21,6 +24,13 @@ export function youtubeHiba(stderr) {
   return null;
 }
 
+// Csak sikertelen futás stderr-jét sorolja be, és a WARNING-sorokat kihagyja: a yt-dlp gyakran ír
+// nsig/challenge figyelmeztetést, majd hibátlanul letölt (0-s kilépés); ez nem hiba.
+function ytHiba(r) {
+  if (r.kod === 0) return null;
+  return youtubeHiba(r.hiba.split('\n').filter((sor) => !/^\s*WARNING:/.test(sor)).join('\n'));
+}
+
 export function szakaszFajl(munkaDir, tol, ig) {
   return path.join(munkaDir, 'szakaszok', `${tol.toFixed(3)}-${ig.toFixed(3)}.mp4`);
 }
@@ -29,7 +39,7 @@ const jo = (fajl, hossz) => existsSync(fajl) && itel(savHosszak(fajl), hossz).le
 
 function helyiVagas(forrasFajl, tol, ig, cel) {
   const tmp = cel.replace(/\.mp4$/, '.tmp.mp4');
-  const r = futtat('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-y', '-ss', String(tol), '-t', String(ig - tol), '-i', forrasFajl,
+  const r = folyamat.futtat('ffmpeg', ['-hide_banner', '-nostats', '-v', 'error', '-y', '-ss', String(tol), '-t', String(ig - tol), '-i', forrasFajl,
     '-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
   if (r.kod !== 0) throw new Error(`A helyi vágás sikertelen (${formatIdo(tol)}–${formatIdo(ig)}): ${utolsoSorok(r.hiba)}`);
   if (!jo(tmp, ig - tol)) {
@@ -40,10 +50,10 @@ function helyiVagas(forrasFajl, tol, ig, cel) {
 }
 
 function ytSzakasz(url, tol, ig, cel) {
-  const r = futtat('yt-dlp', ['--no-playlist', ...FORMATUM,
+  const r = folyamat.futtat('yt-dlp', ['--no-playlist', ...FORMATUM,
     '--download-sections', `*${formatIdo(tol)}-${formatIdo(ig)}`, '--force-keyframes-at-cuts', '--force-overwrites',
     '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url]);
-  const yh = youtubeHiba(r.hiba);
+  const yh = ytHiba(r);
   if (yh) throw new Error(yh);
   return r.kod === 0;
 }
@@ -51,8 +61,8 @@ function ytSzakasz(url, tol, ig, cel) {
 function ytTeljes(url, munkaDir) {
   const cel = path.join(munkaDir, 'teljes.mp4');
   if (existsSync(cel)) return cel;
-  const r = futtat('yt-dlp', ['--no-playlist', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url]);
-  const yh = youtubeHiba(r.hiba);
+  const r = folyamat.futtat('yt-dlp', ['--no-playlist', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url]);
+  const yh = ytHiba(r);
   if (yh) throw new Error(yh);
   if (r.kod !== 0 || !existsSync(cel)) throw new Error(`A teljes letöltés sikertelen: ${utolsoSorok(r.hiba)}`);
   return cel;
