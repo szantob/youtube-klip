@@ -1,6 +1,6 @@
 # youtube-klip – Claude Code skill
 
-YouTube-videóból kivág egy részletet (tipikusan egy felszólaló hozzászólását), és MP4-ben adja át. Csak a linket kell megadni, és azt, hogy mi kell: időpontot, nevet vagy egy elhangzott mondatot. Claude letölti a feliratot, megkeresi a részt, megmutatja a vágópontokat, és jóváhagyás után kivágja. **A szükséges programokat is Claude telepíti** az első használatkor.
+YouTube-felvételből szabad szöveges kérésre kész videót vág: például egy felszólaló hozzászólását egy fórumból, borítóval, zárókeppel, égetett felirattal, névkiírással, fekvő, álló (Reels/Shorts) vagy négyzetes változatban, egyszerre akár több klipet. Claude letölti a feliratot, megkeresi a részt, megmutatja a vágópontokat és egy mintaképet, és jóváhagyás után összeállítja a klipeket. Minden klip −16 LUFS hangerőre kerül. **A szükséges programokat is Claude telepíti** az első használatkor.
 
 Működik macOS-en (elsődleges) és Windowson.
 
@@ -18,7 +18,7 @@ Nyisd meg a Claude alkalmazásban a **Code** fület, és írd be:
 
 Claude letölti, és bemásolja a helyére (macOS: `~/.claude/skills/youtube-klip`, Windows: `%USERPROFILE%\.claude\skills\youtube-klip`). Utána kezdj új beszélgetést.
 
-**Frissítés:** ugyanez a mondat még egyszer.
+**Frissítés:** ugyanez a mondat még egyszer. A mentett profilokat a frissítés nem törli.
 
 Első klipkéréskor Claude feltelepíti a szükséges programokat (yt-dlp, ffmpeg, deno). Ez pár percig tart, **jelszót nem kér**. Közben engedélyt kér a parancsok futtatására: ilyenkor az **Engedélyezés** gombra kell kattintani.
 
@@ -27,10 +27,17 @@ Első klipkéréskor Claude feltelepíti a szükséges programokat (yt-dlp, ffmp
 Példák, a Code fülön:
 
 - *„Vágd ki Kovács Anna hozzászólását: https://www.youtube.com/watch?v=…”*
-- *„Ebből a videóból kell a 2:55-től kb. egy perc: https://www.youtube.com/watch?v=…”*
-- *„Azt a részt kérem, ahol elhangzik, hogy »a buszmenetrend«.”*
+- *„Ebből a videóból kell a 2:55-től kb. egy perc, felirattal, Reelsre is.”*
+- *„A polgármester kérdése és rá a doktornő válasza egy klipben.”*
+- *„Minden hozzászólást külön fájlba.”*
+- *„Kovács Anna hozzászólásából a legütősebb fél perc, a szokásos borítóval.”*
+- *„Mentsd el Kovács Annának ezt a borítót és ezt a záróképet.”*
 
-Claude vágás előtt megmutatja a kezdetet, a véget, az első és utolsó mondatot és a hosszt. Utána lehet finomítani: „lemaradt az első szó”, „a válasz is kell”, „halkuljon el a végén”. A végén megnyitja a mappát, és rákérdez, törölheti-e a munkafájlokat.
+Claude vágás előtt megmutatja a kezdetet, a véget, az első és utolsó mondatot, a hosszt és a kiegészítőket, álló változatnál és feliratnál egy mintaképet is. Utána lehet finomítani: „lemaradt az első szó”, „a válasz is kell”, „vedd ki a közbeszólást”. A végén megnyitja a mappát, és rákérdez, törölheti-e a munkafájlokat.
+
+**Borító és zárókép** opcionális: csak akkor kerül a videóba, ha kéred, vagy a profilodban szerepel. Lehet külön állókép a klip előtt/után, ráúsztatott kép az első/utolsó másodpercekben, vagy csak beágyazott előnézeti kép.
+
+**Profil:** személyenként elmenthető a borító, a zárókép, a név, a titulus, a feliratjavítások és az alapformátumok. Helye: `~/.youtube-klip/profilok/` (Windowson `%USERPROFILE%\.youtube-klip\profilok\`).
 
 A kész klipek helye:
 
@@ -78,17 +85,32 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\sk
 
 ```
 skills/youtube-klip/
-  SKILL.md                    a lépések Claude-nak (felirat → átirat → vágópontok → letöltés → átadás)
+  SKILL.md               a lépések Claude-nak
   scripts/
-    env.sh                    minden parancs elején betöltendő: PATH, OUT, WORK platformonként
-    vtt-atirat.mjs            VTT-felirat → időbélyeges sor- és szólista (deno/node)
-    telepit-mac.sh            jelszó nélküli telepítő macOS-re
-    telepit-windows.ps1       winget-es telepítő Windowsra
+    env.sh               minden parancs elején betöltendő: PATH, OUT, WORK platformonként
+    telepit-mac.sh       jelszó nélküli telepítő macOS-re
+    telepit-windows.ps1  winget-es telepítő Windowsra
+    vtt-atirat.mjs       VTT-felirat → időbélyeges sor- és szólista
+    fordulok.mjs         szólista → tömör megszólaláslista
+    klip.mjs             vágólista (JSON) → kész, ellenőrzött klipek; --elonezet: ellenőrző képek
+    lib/                 a klip.mjs részei (vágólista, idővonal, felirat, szűrőlánc, letöltés, ellenőrzés)
+tests/                   deno test (egység- és integrációs tesztek, internet nélkül)
+docs/superpowers/        terv és megvalósítási terv
 ```
+
+## Fejlesztés
+
+```bash
+source skills/youtube-klip/scripts/env.sh
+deno task test
+```
+
+Az integrációs teszt ffmpeg-gel generált próbavideón minden módot végigrenderel; nem kell hozzá YouTube.
 
 ## Állapot
 
-- **Windows 11-en végigpróbálva** egy 3 órás felvételen: telepítés, felirat, átirat, szakaszletöltés (1 perces klip 1080p H.264 + AAC-ben, kb. 1 perc alatt).
-  - A winget nem mindig a `WinGet\Links` mappába tesz linket; ha nincs rá joga, a `WinGet\Packages` alatti mappát veszi fel a PATH-ra. Az env.sh mindkettőt kezeli.
-  - A YouTube szakaszletöltés közben gyakran bontja a kapcsolatot. Ezért a letöltés `-reconnect` kapcsolókat kap, az ellenőrzés pedig külön nézi a kép és a hang hosszát (különben a klip vége néma maradhat).
-- **macOS-en még kipróbálatlan.** A letöltési címek élnek. A martin-riedl átirányító címe időnként 404-et ad, ezért a telepítő újrapróbál, és tartalékként a főoldalról veszi ki a legfrissebb kiadás közvetlen címét. A programot a zipben `find`-dal keresi, nem fix útvonalon.
+- **Windows 11-en végigpróbálva** egy 3 órás fórumfelvételen: telepítés, felirat, átirat, fordulólista, szakaszletöltés, több szakasz áttűnéssel, borító és zárókép, felirat, névkiírás, 9:16 és 1:1, kötegelt kérés, −16 LUFS.
+  - A winget nem mindig a `WinGet\Links` mappába tesz linket; az env.sh a `WinGet\Packages` alatti mappát is kezeli.
+  - A YouTube szakaszletöltés közben gyakran bontja a kapcsolatot. A letöltés újracsatlakozik, csonka eredménynél újrapróbál, végül teljes letöltésre és helyi vágásra vált.
+- **macOS-en még kipróbálatlan.**
+- **Későbbre:** arckövetéses kivágás álló formátumhoz; több videóból összeállított klip; állítható feliratméret.

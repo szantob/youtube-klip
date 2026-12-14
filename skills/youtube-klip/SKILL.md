@@ -1,11 +1,11 @@
 ---
 name: youtube-klip
-description: Részlet kivágása YouTube-videóból MP4-be, például egy felszólaló hozzászólása egy fórum- vagy ülésfelvételből. Akkor használd, ha a felhasználó YouTube-linket ad, és egy részletet, hozzászólást, beszédet vagy idézetet kér kivágni, letölteni vagy „klipet” kér belőle, időpont, név vagy elhangzott mondat alapján. A szükséges programokat (yt-dlp, ffmpeg, deno) is ez a skill telepíti macOS-en és Windowson.
+description: Kész videó vágása YouTube-felvételből szabad szöveges kérésre – például egy felszólaló hozzászólása egy fórum- vagy ülésfelvételből, borítóval, zárókeppel, égetett felirattal, névkiírással, álló (9:16) vagy négyzetes változatban, egyszerre akár több klip. Akkor használd, ha a felhasználó YouTube-linket ad, és részletet, hozzászólást, beszédet, idézetet, „klipet”, Reelst vagy Shortsot kér belőle időpont, név vagy elhangzott mondat alapján. A szükséges programokat (yt-dlp, ffmpeg, deno) is ez a skill telepíti macOS-en és Windowson.
 ---
 
 # youtube-klip
 
-A felhasználó laikus. Csak a linket adja meg, és hogy mi kell (időpont, név vagy idézet). **Minden mást te futtatsz, a telepítést is.** Közérthetően, magyarul beszélj vele: ne parancsokat magyarázz, hanem azt, amit lát (kezdet, vég, első és utolsó mondat, hossz).
+A felhasználó laikus. Csak a linket adja meg, és hogy mi kell. **Minden mást te futtatsz, a telepítést is.** Közérthetően, magyarul beszélj: ne parancsokat magyarázz, hanem azt, amit lát (kezdet, vég, első és utolsó mondat, hossz, kiegészítők).
 
 ## 0. Minden parancs eleje
 
@@ -15,51 +15,43 @@ A Bash-hívások között a változók nem maradnak meg. **Minden** parancsot í
 source "<SKILL>/scripts/env.sh"
 ```
 
-Ez beállítja a `PATH`-t és ezeket: `OUT` (kész klipek), `WORK` (munkamappa = `$OUT/munka`), `YK_SCRIPTS`, `YK_OS` (`mac` | `windows`). Ha programot hiányol („HIÁNYZIK: …”), előbb telepíts.
+Beállítja a `PATH`-t, és ezeket: `OUT` (kész klipek), `WORK` (munkamappa), `YK_SCRIPTS`, `YK_OS` (`mac` | `windows`). Ha programot hiányol („HIÁNYZIK: …”), előbb telepíts.
 
 ## Telepítés (első használatkor, vagy ha az env.sh hiányt jelez)
 
-Szólj a felhasználónak egy mondatban, hogy telepítesz, és hogy ez pár percig tart.
+Szólj egy mondatban, hogy telepítesz, és hogy ez pár percig tart.
 
-**macOS** – nem kér jelszót:
-```bash
-bash "<SKILL>/scripts/telepit-mac.sh"
-```
-Ha van Homebrew, `brew install`-lal dolgozik, ha nincs, a `~/.youtube-klip/bin` mappába tölt le. **A Homebrew-t ne telepítsd** és `sudo`-t ne használj: jelszót kérne, amit nem tudsz beírni.
+**macOS** – nem kér jelszót: `bash "<SKILL>/scripts/telepit-mac.sh"`. **A Homebrew-t ne telepítsd** és `sudo`-t ne használj.
 
-**Windows:**
-```bash
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<SKILL>/scripts/telepit-windows.ps1"
-```
-(PowerShell eszközből ugyanez `-File` után a skill útvonalával.) A winget a futó shell PATH-ját nem frissíti; ezt az env.sh oldja meg, újraindítás nem kell.
+**Windows:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<SKILL>/scripts/telepit-windows.ps1"`
 
-A telepítő a végén `KÉSZ`-t ír. `--ellenoriz` / `-Ellenoriz` kapcsolóval csak az állapotot mutatja, `--frissit` / `-Frissit` kapcsolóval a yt-dlp-t is frissíti.
+A telepítő a végén `KÉSZ`-t ír. `--ellenoriz` / `-Ellenoriz`: csak állapot; `--frissit` / `-Frissit`: a yt-dlp-t is frissíti.
 
-## 1. Felirat letöltése (videó nélkül)
+## 1. Felirat, átirat, fordulólista – videónként egyszer
+
+Az `ID` a link `v=` utáni 11 karaktere (`youtu.be/<ID>`, `/shorts/<ID>`, `/live/<ID>` alakban is).
 
 ```bash
 source "<SKILL>/scripts/env.sh"
-yt-dlp --no-playlist --skip-download --no-simulate --print "%(title)s | %(duration_string)s" \
-  --write-auto-subs --sub-langs "hu.*" --sub-format vtt -P "$WORK" -o felvetel "URL"
-ls "$WORK"
+ID=abcDEF12345; D="$WORK/$ID"; mkdir -p "$D"
+if ls "$D"/*.fordulok.txt >/dev/null 2>&1; then cat "$D/cim.txt"; echo "(már megvan)"; else
+  yt-dlp --no-playlist --skip-download --no-simulate --print "%(title)s | %(duration_string)s" \
+    --print-to-file "%(title)s | %(duration_string)s" "$D/cim.txt" \
+    --write-auto-subs --sub-langs "hu.*" --sub-format vtt -P "$D" -o felvetel "URL"
+  V="$D/felvetel.hu-orig.vtt"; [ -f "$V" ] || V="$D/felvetel.hu.vtt"
+  deno run --allow-read --allow-write "$YK_SCRIPTS/vtt-atirat.mjs" "$V"
+  deno run --allow-read --allow-write "$YK_SCRIPTS/fordulok.mjs" "${V%.vtt}.szavak.txt"
+fi
 ```
 
-- Ha van `felvetel.hu-orig.vtt`, azt használd, különben a `felvetel.hu.vtt`-t.
-- A videó hosszából dől el, hogy a felhasználó „2:55”-je perc:mp vagy óra:perc. Egy 3 órás felvételnél a „2:55” szinte biztosan 2 óra 55 perc; ha nem egyértelmű, kérdezz rá.
-- Ha nincs magyar felirat: mondd meg a felhasználónak, és kérj pontos időpontot (ilyenkor a 3. lépés csak a megadott időkre épül).
+- A videó hosszából dől el, hogy a „2:55” perc:mp vagy óra:perc. 3 órás felvételnél szinte biztosan 2 óra 55 perc; ha nem egyértelmű, kérdezz.
+- Ha nincs magyar felirat: mondd meg, és kérj pontos időpontot; felirat és fordulólista ilyenkor nincs.
 
-## 2. Átirat
+## 2. Keresés
 
-```bash
-source "<SKILL>/scripts/env.sh"
-deno run --allow-read --allow-write "$YK_SCRIPTS/vtt-atirat.mjs" "$WORK/felvetel.hu-orig.vtt"
-```
-
-Két fájlt ír a felirat mellé: `.sorok.txt` (feliratsoronként) és `.szavak.txt` (szavanként), mindkettő `hh:mm:ss.fff  szöveg` formában.
-
-- **Ne olvasd be az egészet.** Grep-pel keress időre (`^02:5[6-9]`) vagy névre, és csak a releváns ablakot olvasd.
-- A `>>` beszélőváltást jelez.
-- A felirat a neveket elírja („Kovács” → „Kovát”), ezért névre töredékkel vagy kisbetűsen, több változatban keress, és figyeld a „megadom a szót …”, „köszönöm” típusú átvezetéseket.
+1. **Először a `.fordulok.txt`-t olvasd** (soronként: kezdet, hossz, első és utolsó szavak; `[taps]` külön sor). Ebből látszik, ki mikor beszél; a bemutatkozásokból („… vagyok”, „megadom a szót …”) írd fel magadnak a neveket.
+2. **A pontos vágóponthoz** a `.szavak.txt`-ben grep-pel keress időre (`^02:5[6-9]`), és csak a releváns ablakot olvasd. A `.sorok.txt` mondatonként olvasható.
+3. A felirat a neveket elírja („Kovács” → „Kovát”): névre töredékkel, kisbetűsen, több változatban keress.
 
 ## 3. Vágópontok
 
@@ -67,95 +59,120 @@ A `.szavak.txt`-ből:
 
 - **kezdet** = a felszólaló első szava − 0,25 mp, de legalább 0,5 mp-cel az előző beszélő utolsó szava után;
 - **vég** = az utolsó szava + kb. 1 mp, de legalább 0,1 mp-cel a következő beszélő első szava előtt;
-- **taps nélkül.**
+- **taps nélkül.** A felirat ±1–2 mp pontos.
 
-A felirat ±1–2 mp pontos. **Vágás előtt mutasd meg a felhasználónak:** a kezdetet, a véget, az első és az utolsó mondatot és a hosszt, és várd meg, hogy rábólintson. Ha a kért időszakban más is beszél (levezető, válasz), kérdezd meg, kell-e az is.
+**Legütősebb rész** („a legjobb fél perc”): olvasd el a felszólaló szövegét a `.sorok.txt`-ből, és válassz 30–60 mp-et, ami önmagában érthető, mondat elején kezdődik és mondat végén ér véget, és a legerősebb állítást, konkrét ígéretet vagy kérdést tartalmazza. Adj 1–2 változatot egy-egy mondatos indoklással.
 
-Példa (3 órás lakossági fórum, „Kovács Anna hozzászólása”): előző beszélő „van.” 02:57:10.908, „Kovács” 02:57:11.648 → kezdet **2:57:11.4**; „szót.” 02:58:11.710, a következő beszélő „Mindenképpen” 02:58:11.950 → itt a következő beszélő miatt nem lehet +1 mp; a szabály 2:58:11.85-öt adna, a kézi próbán **2:58:12.0** vált be (a felirat szóidői a szó elejét jelölik, és ±1–2 mp pontosak). Ha a levezető rövid válasza is kell: „hozzászólást.” 02:58:14.030, taps 02:58:16.272 → vég **2:58:15.5**.
+**Több rész egy klipbe** (kérdés + válasz, közbeszólás kihagyása): több `szakasz` egy klipben; ha a vágás zavaró, `"atmenet": "attunes"`.
 
-## 4. Csak a szakasz letöltése (H.264/AAC MP4)
+**Kötegelt kérés** („minden hozzászólást külön”): a fordulólistából gyűjtsd ki a felszólalásokat, és egy vágólistába tedd őket, klipenként egy-egy elemmel.
 
-A fájlnév a felszólaló neve legyen, pl. `Kovacs_Anna`. `/ \ : * ? " < > |` ne legyen benne.
+## 4. Vágólista és előnézet
+
+Írd meg a vágólistát a `$D/vagolista.json` fájlba (Write eszközzel; az útvonalat a `echo "$D"` adja). Mezők:
+
+| Mező | Jelentés |
+|---|---|
+| `forras` | a YouTube-link (vagy helyi videófájl útvonala) |
+| `profil` | opcionális profilazonosító (lásd Profilok) |
+| `klipek[].nev` | fájlnév kiterjesztés nélkül, pl. `Kovacs_Anna`; tilos: `/ \ : * ? " < > |` |
+| `klipek[].szakaszok` | `[{ "tol": "2:57:11.4", "ig": "2:58:12.0" }, …]` |
+| `klipek[].atmenet` | `vagas` (alap) vagy `attunes` (0,3 mp) |
+| `klipek[].borito` | `{ "kep": "…", "mod": "allokep" \| "rausztatva" \| "indexkep" \| "mindketto", "hossz": 3 }` |
+| `klipek[].zaro` | `{ "kep": "…", "mod": "allokep" \| "rausztatva", "hossz": 3 }` |
+| `klipek[].nevkiiras` | `{ "nev": "…", "titulus": "…", "tol": 1, "hossz": 5 }` |
+| `klipek[].felirat` | `{ "javitasok": { "Kovát": "Kovács" } }` vagy `true` |
+| `klipek[].formatumok` | `[{ "arany": "16:9" }, { "arany": "9:16", "kozep": 0.42 }, { "arany": "1:1", "mod": "elmosott" }]` |
+
+- Hiányzó mező = az a kiegészítő nincs. A hangerő mindig −16 LUFS.
+- **Borító és zárókép csak akkor**, ha a felhasználó kéri, vagy a profil tartalmazza. **Ne kérdezz rá, ne ajánld fel.** Ha csak „borítóval” a kérés: `allokep`, 3 mp. Ha a profilban van, de most nem kell: `"borito": null`.
+- **Felirat-javítások:** a `.sorok.txt`-ben a klip szakaszait átfutva gyűjtsd ki az elírt neveket és szavakat (pontos egyezés, kis- és nagybetű számít).
+- **Álló és négyzetes formátum:** a `kozep` a kivágás közepe a kép szélességében (0–1). Becsüld meg az első előnézeti képről, hol áll a beszélő; ha mozog vagy több ember kell, `"mod": "elmosott"`.
+
+Előnézet:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
-yt-dlp --no-playlist -f "bv*+ba/b" -S "res:1080,vcodec:h264,acodec:aac" --merge-output-format mp4 \
-  --download-sections "*2:57:11.4-2:58:12.0" --force-keyframes-at-cuts --force-overwrites \
-  --downloader-args "ffmpeg_i:-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_delay_max 5" \
-  -P "$OUT" -o "Kovacs_Anna.%(ext)s" "URL"
+deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json" --elonezet
 ```
 
-A `--downloader-args` nem elhagyható: a YouTube szakaszletöltés közben gyakran bontja a kapcsolatot („IO error: Error number -10054”, „partial file”). Újracsatlakozás nélkül ilyenkor a hangsáv csonka marad, a klip vége néma, a teljes hossz viszont jó. Ez a próbán háromból kétszer előfordult.
+Nézd meg a kiírt képeket (Read eszköz): `<nev>_<i>_eleje/vege.jpg` – a szakaszok nyitó- és zárókockája, sárga keretben a kivágás; `<nev>_<formátum>_minta.jpg` – egy kocka a kész klipből felirattal és névkiírással. Ha a keret rossz, módosítsd a `kozep`-et, és futtasd újra.
 
-**Ellenőrzés:** sávonként nézd meg a hosszt. A videó- és a hangsáv is legyen a vártnál (vég − kezdet) legfeljebb ±0,5 mp-cel eltérő:
+**Vágás előtt mutasd meg a felhasználónak**, klipenként: kezdet, vég, első és utolsó mondat, hossz, kiegészítők (borító, zárókép, felirat, névkiírás, formátumok). Álló/négyzetes formátumnál vagy feliratnál a mintaképet is mutasd meg. Több klipnél egy táblázatban. Várd meg, hogy rábólintson.
+
+## 5. Összeállítás
 
 ```bash
 source "<SKILL>/scripts/env.sh"
-ffprobe -v error -show_entries stream=codec_type,codec_name,duration -of csv=p=0 "$OUT/Kovacs_Anna.mp4"
+deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 ```
 
-Jó eredmény: `h264,video,60.6` és `aac,audio,60.6`. Ha nincs `audio` sor, vagy a hang rövidebb, egyszer próbáld újra. Ha akkor sem jó, vagy a letöltés hibával áll le, menj az 5. lépésre.
-
-## 5. Tartalék út: teljes letöltés, helyi vágás
-
-```bash
-source "<SKILL>/scripts/env.sh"
-yt-dlp --no-playlist -f "bv*+ba/b" -S "res:1080,vcodec:h264,acodec:aac" --merge-output-format mp4 \
-  -P "$WORK" -o "teljes.%(ext)s" "URL"
-ffmpeg -y -ss 2:57:11.4 -to 2:58:12.0 -i "$WORK/teljes.mp4" -c:v libx264 -crf 18 -preset veryfast \
-  -c:a aac -b:a 192k -movflags +faststart "$OUT/Kovacs_Anna.mp4"
-```
-
-A `teljes.mp4`-et **soha ne írd felül** és ne módosítsd: minden új vágás belőle készül. Utána ugyanúgy ellenőrizd `ffprobe`-bal mindkét sáv hosszát. Hosszú videónál a teljes letöltés sokáig tart: futtasd háttérben, és szólj a felhasználónak.
+- Három klipnél többre vagy 10 percnél hosszabb anyagra futtasd háttérben, és szólj, hogy dolgozik.
+- A végén jelentést ír: `OK  <fájl>  <hossz> mp  <LUFS>  csúcs <dBTP>` vagy `HIBA <fájl>` + ok. A hibás klip a `munka/<ID>/kesz/` mappában marad; a teljes ffmpeg-kimenet a `munka/<ID>/naplo/` mappában van.
+- Kilépési kód: 0 minden OK, 1 valamelyik hibás, 2 a vágólista hibás (javítsd, és futtasd újra).
+- A szakaszletöltés csonka eredménynél magától újrapróbál, aztán teljes letöltésre és helyi vágásra vált: ez sokáig tarthat, szólj a felhasználónak.
 
 ## 6. Finomítás
 
-| A felhasználó mondja | Teendő |
+| A felhasználó mondja | Teendő a vágólistában |
 |---|---|
-| „hallatszik még a másik” | kezdet +0,3 mp |
-| „lemaradt az első szó” | kezdet −0,3 mp |
-| „a válasz is kell” | vég a következő rész végére (taps előtt) |
-| „halkuljon el a végén” | elhalkítás, lásd lent |
+| „hallatszik még a másik” | a szakasz `tol` +0,3 mp |
+| „lemaradt az első szó” | `tol` −0,3 mp |
+| „a válasz is kell” | `ig` a válasz végére (taps előtt), vagy új szakasz |
+| „vedd ki a közbeszólást” | a szakasz kettévágása, `"atmenet": "attunes"` |
+| „nagyobb/kisebb legyen a felirat” | jelenleg nem állítható; mondd meg |
 
-Újravágásnál ugyanazzal a névvel dolgozz (`--force-overwrites`, illetve `ffmpeg -y`), hogy ne gyűljenek a változatok.
-
-Elhalkítás az utolsó 0,5 mp-ben (`D` = a klip hossza mp-ben, az ffprobe adja), új fájlba, majd átnevezve:
-
-```bash
-source "<SKILL>/scripts/env.sh"
-D=61.0; F=$(awk -v d="$D" 'BEGIN { print d - 0.5 }')
-ffmpeg -y -i "$OUT/Kovacs_Anna.mp4" -vf "fade=t=out:st=$F:d=0.5" -af "afade=t=out:st=$F:d=0.5" \
-  -c:v libx264 -crf 18 -preset veryfast -c:a aac -b:a 192k -movflags +faststart "$WORK/fade.mp4" \
-  && mv -f "$WORK/fade.mp4" "$OUT/Kovacs_Anna.mp4"
-```
+Újrafuttatáskor a már letöltött szakaszok nem töltődnek le újra, a kész fájl felülíródik.
 
 ## 7. Átadás
-
-Nyisd meg a mappát, és mondd meg a fájl nevét és hosszát:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
 if [ "$YK_OS" = mac ]; then open "$OUT"; else explorer.exe "$(cygpath -w "$OUT")" || true; fi
 ```
 
-(Az `explorer.exe` sikeres megnyitásnál is 1-es kóddal lép ki, ez nem hiba.)
-
-Végül **kérdezd meg**, törölheted-e a munkamappát (felirat, átirat, esetleg a teljes videó). Csak igen válasz után:
+(Az `explorer.exe` sikeres megnyitásnál is 1-es kóddal lép ki.) Mondd meg a fájlok nevét és hosszát. Végül **kérdezd meg**, törölheted-e a videó munkamappáját (felirat, átirat, szakaszok, esetleg teljes videó). Ha további klipek jöhetnek ugyanabból a videóból, javasold a megtartását. Csak igen válasz után:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
-case "$WORK" in */Kivagasok/munka) rm -rf "$WORK" ;; esac
+case "$WORK/<ID>" in */Kivagasok/munka/?*) rm -rf "$WORK/<ID>" ;; esac
 ```
+
+## Profilok
+
+Profil csak akkor készül, ha a felhasználó kéri („mentsd el Kovács Anna borítóját”). Helye: `~/.youtube-klip/profilok/<azonosító>/` (Windowson `%USERPROFILE%\.youtube-klip\profilok\…`). Az azonosító ékezet nélküli, kötőjeles név, pl. `kovacs-anna`.
+
+```bash
+P="$HOME/.youtube-klip/profilok/kovacs-anna"; mkdir -p "$P"
+cp "<a felhasználó borítóképe>" "$P/borito.png"
+```
+
+`profil.json` (Write eszközzel), csak a megadott mezőkkel:
+
+```json
+{
+  "nev": "Kovács Anna",
+  "borito": { "kep": "borito.png", "mod": "allokep", "hossz": 3 },
+  "zaro": { "kep": "zaro.png", "mod": "allokep", "hossz": 3 },
+  "nevkiiras": { "titulus": "országgyűlési képviselő" },
+  "felirat": { "javitasok": { "Kovát Anna": "Kovács Anna" } },
+  "formatumok": [{ "arany": "16:9" }, { "arany": "9:16" }]
+}
+```
+
+Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”), írd a vágólistába a `"profil": "kovacs-anna"` sort. A meglévő profilok: `ls ~/.youtube-klip/profilok`.
 
 ## Hibák
 
 | Tünet | Teendő |
 |---|---|
-| `No supported JavaScript runtime` | Hiányzik a deno, vagy nincs betöltve az env.sh → telepítő. |
-| `HTTP Error 403`, `Requested format is not available`, `nsig`/`challenge` hiba | Előbb frissíts: Mac `bash "<SKILL>/scripts/telepit-mac.sh" --frissit`, Windows `… telepit-windows.ps1 -Frissit`. Ha a figyelmeztetés a „challenge solver” hiányát említi, add hozzá: `--remote-components ejs:github`. |
-| `Sign in to confirm you're not a bot` | Várj pár percet, próbáld újra. Ha marad: kérdezd meg a felhasználót, használhatod-e a böngészője sütijeit (`--cookies-from-browser firefox` / `chrome` / `edge`). Macen a Chrome ilyenkor jelszót kérhet egy ablakban: ezt a felhasználónak kell jóváhagynia. |
-| `Permission denied` íráskor | Mindig legyen `-P "$OUT"` vagy `-P "$WORK"` (rendszergazdai PowerShellből a System32-be írna). |
-| A klip vége néma (a hangsáv rövidebb a videónál) | Kimaradt a `--downloader-args … -reconnect …` rész, vagy az újracsatlakozás sem segített → újra, aztán tartalék út. |
-| Windows: `Lakoss�gi f�rum` a kiírt címben | Nincs betöltve az env.sh (Windowson az adja a `--encoding utf-8`-at). |
-| A klip eleje fekete vagy kimerevedik | Tartalék út (5. lépés): ott pontos, újrakódolt vágás készül. |
-| macOS: „nem nyitható meg, mert a fejlesztő nem ellenőrizhető” | `xattr -dr com.apple.quarantine ~/.youtube-klip/bin`, majd újra. |
+| `HIÁNYZIK: …` | telepítő |
+| `No supported JavaScript runtime` | hiányzik a deno, vagy nincs betöltve az env.sh → telepítő |
+| „A YouTube elutasította a letöltést” (403, nsig, challenge) | Mac `bash "<SKILL>/scripts/telepit-mac.sh" --frissit`, Windows `… telepit-windows.ps1 -Frissit` |
+| „A YouTube robotellenőrzést kér” | várj pár percet; ha marad, kérdezd meg, használhatod-e a böngésző sütijeit (`--cookies-from-browser firefox` / `chrome` / `edge`) |
+| „A vágólista hibás: …” | javítsd a megnevezett mezőt |
+| „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
+| `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
+| `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |
+| Windows: `Lakoss�gi f�rum` a kiírt címben | nincs betöltve az env.sh |
+| macOS: „nem nyitható meg, mert a fejlesztő nem ellenőrizhető” | `xattr -dr com.apple.quarantine ~/.youtube-klip/bin`, majd újra |

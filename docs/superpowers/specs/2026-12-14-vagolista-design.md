@@ -1,6 +1,6 @@
 # youtube-klip 2.0: vágólista-alapú összeállítás – terv
 
-Dátum: 2026-12-14 · Állapot: jóváhagyásra vár
+Dátum: 2026-12-14 · Állapot: jóváhagyva
 
 ## Cél
 
@@ -112,9 +112,9 @@ skills/youtube-klip/
       felirat.mjs     szóidős átirat → ASS (felirat + névkiírás)
       graf.mjs        terv → ffmpeg-argumentumok formátumonként
       ellenorzes.mjs  ffprobe + loudnorm mérés → jelentés
-  tests/
-    *.test.mjs
 ```
+
+A tesztek a repó gyökerében, a tests/ mappában vannak, hogy a telepített skillbe ne kerüljenek.
 
 ### Egységek
 
@@ -150,10 +150,10 @@ skills/youtube-klip/
 ### Felirat
 
 - Forrás: a szakaszokba eső szavak a `.szavak.txt`-ből; idők átszámítva a klip idejére (borító és áttűnések figyelembevételével).
-- Javítások: szó vagy több szavas kifejezés cseréje, kis- és nagybetűt megtartva.
+- Javítások: szó vagy több szavas kifejezés pontos (kis- és nagybetűt megkülönböztető) cseréje; a szó végi írásjel megmarad.
 - Tördelés: mondatvégnél és legfeljebb 42 karakter/sor (16:9) vagy 28 karakter/sor (9:16, 1:1) után; legfeljebb 2 sor; egy felirat legfeljebb 5 mp.
 - `>>` és `[taps]` nem kerül a feliratba.
-- Stílus: fehér, félkövér, fekete körvonal; betűméret a képmagasság ~4,5%-a. Betűtípus: Windows Arial, macOS Helvetica; ha nincs, a libass tartaléka.
+- Stílus: fehér, félkövér, fekete körvonal; betűméret a kép rövidebb oldalának ~4,5%-a (álló képen is olvasható marad). Betűtípus: Windows Arial, macOS Helvetica; ha nincs, a libass tartaléka.
 - Névkiírás: bal alsó harmad, áttetsző sötét sávon fehér név (nagyobb) és titulus (kisebb), 0,3 mp-es beúszással.
 
 ### `env.sh` javítása
