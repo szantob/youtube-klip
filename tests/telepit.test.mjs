@@ -48,3 +48,10 @@ Deno.test({
     }
   },
 });
+
+// A globális HOMEBREW_NO_AUTO_UPDATE mellett a brew a régi, gyorsítótárazott formulából telepítene.
+Deno.test('telepit-mac.sh: a yt-dlp brew-telepítése a friss formulából (az auto-update itt be van kapcsolva)', () => {
+  const sorok = olvas(MAC).split('\n').filter((s) => /\bbrew (install|upgrade) yt-dlp\b/.test(s));
+  assert.ok(sorok.length >= 2, `kevés brew-sor: ${sorok.length}`);
+  for (const s of sorok) assert.match(s, /env -u HOMEBREW_NO_AUTO_UPDATE brew /, s);
+});

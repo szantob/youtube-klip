@@ -136,7 +136,8 @@ if [ -n "$missing" ]; then
     *" yt-dlp "*)
       if brew_ok; then
         say "Homebrew-val telepítem: yt-dlp"
-        brew install yt-dlp || say "A brew install nem sikerült, közvetlen letöltéssel próbálom."
+        # Itt kell a brew önfrissítése, különben egy régi, gyorsítótárazott formulából telepítene.
+        env -u HOMEBREW_NO_AUTO_UPDATE brew install yt-dlp || say "A brew install nem sikerült, közvetlen letöltéssel próbálom."
       fi ;;
   esac
   for t in $missing; do
