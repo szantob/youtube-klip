@@ -188,7 +188,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra; az új, ellenőrzött változat addig az üzenetben jelzett helyen van (a klip többi formátuma ettől még elkészült) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |
-| „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`), majd újra; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |
+| „Az ffmpeg felirat-támogatás (libass) nélkül készült” (kilépési kód 2), vagy a naplóban `No such filter: 'ass'` | a PATH-on lévő ffmpeg nem tud feliratot és névkiírást égetni: futtasd a telepítőt (Mac `bash "<SKILL>/scripts/telepit-mac.sh"`, Windows `… telepit-windows.ps1`: libass nélküli ffmpeg mellé a Gyan.FFmpeg-et telepíti), majd újra; ha Windowson a telepítő után is ez marad: `winget install --id Gyan.FFmpeg -e`; ellenőrzés: `ffmpeg -hide_banner -filters \| grep ' ass '` |
 | Windows: `Lakoss�gi f�rum` a kiírt címben | nincs betöltve az env.sh |
 | macOS: „nem nyitható meg, mert a fejlesztő nem ellenőrizhető” | `xattr -dr com.apple.quarantine ~/.youtube-klip/bin`, majd újra |
 
