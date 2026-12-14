@@ -34,19 +34,20 @@ Deno.test('helyi forrás: vágás és gyorsítótár', () => {
 
 // yt-dlp helyett csonk: a hívásokat rögzíti, a megadott kilépési kóddal és stderr-rel tér vissza,
 // és ha kap mintafájlt, azt „letölti” a -P/-o szerinti helyre. Más programot a valódi futtat indít.
-function ytCsonk(kod, hiba, minta = null) {
-  const hivasok = [];
+function ytCsonk(kod, hiba, minta = null, csend = false) {
+  const hivasok = [], opciok = [];
   const eredeti = folyamat.futtat;
   folyamat.futtat = (cmd, args, opts) => {
     if (cmd !== 'yt-dlp') return eredeti(cmd, args, opts);
     hivasok.push(args);
+    opciok.push(opts ?? {});
     if (minta) {
       const dir = args[args.indexOf('-P') + 1], nev = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
       copyFileSync(minta, path.join(dir, nev));
     }
-    return { kod, ki: '', hiba };
+    return { kod, ki: '', hiba, csend };
   };
-  return { hivasok, vissza: () => { folyamat.futtat = eredeti; } };
+  return { hivasok, opciok, vissza: () => { folyamat.futtat = eredeti; } };
 }
 const YT = { tipus: 'youtube', ertek: 'https://www.youtube.com/watch?v=abc', id: 'abc' };
 
@@ -110,6 +111,42 @@ Deno.test('gyorsítótár: más forrásfájl azonos munkamappában és időponto
     keszit(b, '480x270');
     assert.equal(videoAdat(szakaszLetolt({ tipus: 'helyi', ertek: b, id: 'interju' }, 5, 12, m)).w, 480, 'a lecserélt fájl régi szakaszát adta vissza');
   } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: a szakaszletöltés HLS-t (m3u8) részesít előnyben, h264/aac, legfeljebb 1080p; csendfigyelővel fut', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'ERROR: [download] Got error: timed out\n');
+  try {
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm')));
+    const szakasz = cs.hivasok[0];
+    assert.ok(szakasz.includes('--download-sections'));
+    const S = szakasz[szakasz.indexOf('-S') + 1];
+    assert.match(S, /proto:m3u8/);
+    assert.match(S, /res:1080/);
+    assert.match(S, /vcodec:h264/);
+    assert.match(S, /acodec:aac/);
+    // ha nincs HLS, a -f tartalék (bv*+ba/b) mást is elfogad
+    assert.equal(szakasz[szakasz.indexOf('-f') + 1], 'bv*+ba/b');
+    for (const o of cs.opciok) assert.ok(o.csendMp > 0, 'minden yt-dlp-hívásnak csendfigyelő kell');
+    assert.ok(cs.opciok[0].csendMp <= 300);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: a csendfigyelő leállította a szakaszletöltést → újrapróba, majd tartalék út, magyar napló', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(124, 'A program 120 mp óta nem írt semmit; leállítottam.\n', null, true);
+  const naplo = [];
+  try {
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s)), /teljes letöltés/);
+    assert.equal(cs.hivasok.length, 3);
+    assert.ok(naplo.some((s) => /nem adott jelet/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
     Deno.removeSync(dir, { recursive: true });
   }
 });

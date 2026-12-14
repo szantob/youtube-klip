@@ -2,6 +2,7 @@
 // aztán tartalék út (teljes letöltés + helyi vágás). Helyi forrásnál helyi vágás. A jó szakaszt újrahasznosítja.
 
 import path from 'node:path';
+import process from 'node:process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { futtat } from './futtat.mjs';
 import { savHosszak, itel } from './ellenorzes.mjs';
@@ -9,6 +10,13 @@ import { formatIdo } from './ido.mjs';
 
 const RECONNECT = 'ffmpeg_i:-reconnect 1 -reconnect_streamed 1 -reconnect_on_network_error 1 -reconnect_delay_max 5';
 const FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'];
+// Szakaszletöltésnél a YouTube DASH-formátumai (pl. 137+140) az ffmpeg-gel gyakran végtelenül állnak;
+// az azonos felbontású és kódolású HLS (m3u8, pl. 270+234) megbízható. Ha nincs HLS, a sorrend a többire esik.
+const SZAKASZ_FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,proto:m3u8,acodec:aac', '--merge-output-format', 'mp4'];
+// Csendfigyelő: ha a yt-dlp ennyi másodpercig semmit sem ír, leállítjuk (YK_CSEND_MP felülírja).
+// A teljes letöltésnél az összefűzés hosszan néma lehet, ezért ott bővebb a keret.
+const csendMp = (alap) => Number(process.env.YK_CSEND_MP) > 0 ? Number(process.env.YK_CSEND_MP) : alap;
+const SZAKASZ_CSEND = 120, TELJES_CSEND = 600;
 const utolsoSorok = (s, n = 3) => s.trim().split('\n').slice(-n).join(' | ');
 
 // A külső programokat ezen át indítja; a tesztek a yt-dlp helyére csonkot tehetnek.
@@ -49,10 +57,15 @@ function helyiVagas(forrasFajl, tol, ig, cel) {
   renameSync(tmp, cel);
 }
 
-function ytSzakasz(url, tol, ig, cel) {
-  const r = folyamat.futtat('yt-dlp', ['--no-playlist', ...FORMATUM,
+function ytSzakasz(url, tol, ig, cel, naplo) {
+  const mp = csendMp(SZAKASZ_CSEND);
+  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...SZAKASZ_FORMATUM,
     '--download-sections', `*${formatIdo(tol)}-${formatIdo(ig)}`, '--force-keyframes-at-cuts', '--force-overwrites',
-    '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url]);
+    '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url], { csendMp: mp });
+  if (r.csend) {
+    naplo(`A yt-dlp ${mp} mp óta nem adott jelet (a letöltés elakadt); leállítottam.`);
+    return false;
+  }
   const yh = ytHiba(r);
   if (yh) throw new Error(yh);
   return r.kod === 0;
@@ -61,7 +74,9 @@ function ytSzakasz(url, tol, ig, cel) {
 function ytTeljes(url, munkaDir) {
   const cel = path.join(munkaDir, 'teljes.mp4');
   if (existsSync(cel)) return cel;
-  const r = folyamat.futtat('yt-dlp', ['--no-playlist', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url]);
+  const mp = csendMp(TELJES_CSEND);
+  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url], { csendMp: mp });
+  if (r.csend) throw new Error(`A teljes letöltés elakadt: a yt-dlp ${mp} mp óta nem adott jelet, leállítottam. Próbáld újra később.`);
   const yh = ytHiba(r);
   if (yh) throw new Error(yh);
   if (r.kod !== 0 || !existsSync(cel)) throw new Error(`A teljes letöltés sikertelen: ${utolsoSorok(r.hiba)}`);
@@ -110,7 +125,7 @@ export function szakaszLetolt(forras, tol, ig, munkaDir, naplo = () => {}) {
   }
   for (let probal = 1; probal <= 2; probal++) {
     naplo(`Szakasz letöltése (${probal}. próba): ${formatIdo(tol)}–${formatIdo(ig)}`);
-    if (ytSzakasz(forras.ertek, tol, ig, cel) && jo(cel, ig - tol)) return cel;
+    if (ytSzakasz(forras.ertek, tol, ig, cel, naplo) && jo(cel, ig - tol)) return cel;
   }
   naplo('A szakaszletöltés csonka maradt; tartalék út: teljes letöltés és helyi vágás (ez hosszabb ideig tart).');
   rmSync(cel, { force: true });
