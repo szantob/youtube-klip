@@ -21,13 +21,27 @@ Deno.test('szavakBeolvas', () => {
   assert.deepEqual(sz[1], { t: 0.5, w: 'estét.' });
 });
 
-Deno.test('fordulók: >>, 2 mp szünet és taps', () => {
+Deno.test('fordulók: >> és taps vág, a 3,6 mp-es szünet még nem', () => {
   const f = fordulokKeszit(szavakBeolvas(MINTA));
-  assert.equal(f.length, 4);
+  assert.equal(f.length, 3);
   assert.deepEqual(f[0], { kezd: 0, veg: 0.5, szavak: ['Jó', 'estét.'], taps: false });
-  assert.deepEqual(f[1].szavak, ['Köszönöm', 'szépen.']);
-  assert.equal(f[2].kezd, 5);
-  assert.equal(f[3].taps, true);
+  assert.deepEqual(f[1], { kezd: 1, veg: 5.3, szavak: ['Köszönöm', 'szépen.', 'Új', 'mondat.'], taps: false });
+  assert.equal(f[2].taps, true);
+});
+
+Deno.test('fordulók: a mondatközi 2,1 mp-es szünet nem vág', () => {
+  const sz = [{ t: 10, w: 'Azt' }, { t: 10.4, w: 'gondolom,' }, { t: 12.5, w: 'hogy' }, { t: 12.8, w: 'jó.' }];
+  const f = fordulokKeszit(sz);
+  assert.equal(f.length, 1);
+  assert.deepEqual(f[0].szavak, ['Azt', 'gondolom,', 'hogy', 'jó.']);
+});
+
+Deno.test('fordulók: pontosan 4 mp csend vág, az abszolút időtől függetlenül (lebegőpontos hiba nélkül)', () => {
+  for (const [a, b] of [[0.3, 4.3], [7200.3, 7204.3], [2.3, 6.3]]) {
+    const f = fordulokKeszit([{ t: a, w: 'egy.' }, { t: b, w: 'kettő.' }]);
+    assert.equal(f.length, 2, `${a} → ${b}`);
+  }
+  assert.equal(fordulokKeszit([{ t: 0.3, w: 'egy' }, { t: 4.29, w: 'kettő' }]).length, 1);
 });
 
 Deno.test('fordulók szövege: rövidítés hosszú fordulónál', () => {
@@ -36,5 +50,8 @@ Deno.test('fordulók szövege: rövidítés hosszú fordulónál', () => {
   assert.match(sor, /0:00\s+0:08\s+s0 s1 s2 s3 s4 s5 s6 s7 … s14 s15 s16 s17 s18 s19$/);
   const rovid = fordulokSzoveg(fordulokKeszit(szavakBeolvas(MINTA))).split('\n');
   assert.match(rovid[0], /Jó estét\.$/);
-  assert.match(rovid[3], /\[taps\]$/);
+  assert.match(rovid[2], /\[taps\]$/);
+  // hosszú (óránál hosszabb) fordulónál is egy oszlopban marad a szöveg
+  const hosszu = fordulokSzoveg([{ kezd: 7200, veg: 7200 + 3700, szavak: ['a'], taps: false }, { kezd: 7300, veg: 7310, szavak: ['b'], taps: false }]).split('\n');
+  assert.equal(hosszu[0].indexOf(' a'), hosszu[1].indexOf(' b'));
 });

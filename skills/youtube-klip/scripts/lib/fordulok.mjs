@@ -1,8 +1,9 @@
-// Megszólaláslista: új forduló ">>" jelnél és legalább SZUNET mp csend után; a [taps] külön sor.
+// Megszólaláslista: új forduló >> jelnél, [taps]-nál és legalább 4 mp (SZUNET) csend után; a [taps] külön sor.
+// Az automatikus felirat szóidőinél a 2 mp-es szünet gyakran mondat közepén van; 4 mp-nél ez nem fordul elő.
 
 import { rovidIdo } from './ido.mjs';
 
-export const SZUNET = 2;
+export const SZUNET = 4;
 
 export function fordulokKeszit(szavak) {
   const fordulok = [];
@@ -15,7 +16,7 @@ export function fordulokKeszit(szavak) {
       continue;
     }
     const valtas = sz.w === '>>';
-    if (!akt || valtas || (elozo && sz.t - elozo.t >= SZUNET)) {
+    if (!akt || valtas || (elozo && Math.round((sz.t - elozo.t) * 1000) >= SZUNET * 1000)) {
       akt = { kezd: sz.t, veg: sz.t, szavak: [], taps: false };
       fordulok.push(akt);
     }
@@ -31,8 +32,8 @@ export function fordulokKeszit(szavak) {
 export function fordulokSzoveg(fordulok) {
   return fordulok.map((f) => {
     const ido = rovidIdo(f.kezd).padStart(7);
-    if (f.taps) return `${ido}  ${' '.repeat(5)}  [taps]`;
-    const hossz = rovidIdo(f.veg - f.kezd + 0.5).padStart(5);
+    if (f.taps) return `${ido}  ${' '.repeat(7)}  [taps]`;
+    const hossz = rovidIdo(f.veg - f.kezd + 0.5).padStart(7);
     const sz = f.szavak;
     const szoveg = sz.length <= 14 ? sz.join(' ') : `${sz.slice(0, 8).join(' ')} … ${sz.slice(-6).join(' ')}`;
     return `${ido}  ${hossz}  ${szoveg}`;
