@@ -38,6 +38,8 @@ function keretSzuro(mod, formatum, forras, be, utana, cimke) {
     `[${c}h][${c}f]overlay=(W-w)/2:(H-h)/2,setsar=1${utana}`;
 }
 
+// assFajl: puszta, relatív fájlnév a munkamappában (az ffmpeg ott fut, cwd = munkaDir), mert a filtergraph-ban
+// kerül az ass= után escape nélkül; ezért nem lehet benne ':', '\' vagy ''' (és útvonal sem).
 export function grafKeszit({ klip, formatum = null, forras = null, fps = 30, bemenetek, mod = 'teljes', mert = null, assFajl = null, kimenet = null, kepIdo = 0 }) {
   const vid = mod !== 'hang', aud = mod !== 'kep';
   const tv = idovonal(klip);
@@ -145,7 +147,8 @@ export function grafKeszit({ klip, formatum = null, forras = null, fps = 30, bem
 
   args.push('-filter_complex', sz.join(';'));
   if (mod === 'hang') args.push('-map', '[aout]', '-f', 'null', '-');
-  else if (mod === 'kep') args.push('-map', `[${v}]`, '-ss', t3(kepIdo), '-frames:v', '1', kimenet);
+  // -update 1: a kimenet egyetlen kép; nélküle a képmuxer a névben lévő %d-t képsorozat-mintának venné
+  else if (mod === 'kep') args.push('-map', `[${v}]`, '-ss', t3(kepIdo), '-frames:v', '1', '-update', '1', kimenet);
   else {
     args.push('-map', `[${v}]`, '-map', '[aout]');
     if (bIndex) args.push('-map', `${be.index}:v`, '-c:v:1', 'mjpeg', '-disposition:v:1', 'attached_pic');

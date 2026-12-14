@@ -91,5 +91,6 @@ Deno.test('hang mód: csak hang, mérés, nincs kép', () => {
 Deno.test('kép mód: egy kocka, nincs hang', () => {
   const a = graf(klip(), { mod: 'kep', kepIdo: 2.5, kimenet: 'minta.jpg' });
   assert.doesNotMatch(fc(a), /loudnorm|\[0:a\]/);
-  assert.deepEqual(a.slice(-7), ['-map', '[v0]', '-ss', '2.500', '-frames:v', '1', 'minta.jpg']);
+  // -update 1: egyetlen kép, a névben lévő %d nem képsorozat-minta
+  assert.deepEqual(a.slice(-9), ['-map', '[v0]', '-ss', '2.500', '-frames:v', '1', '-update', '1', 'minta.jpg']);
 });

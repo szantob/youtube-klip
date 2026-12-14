@@ -104,7 +104,7 @@ function szakaszKepek(klip, forras, bemenetek, tv, kepek) {
     const L = tv.szakaszok[i].hossz;
     for (const [nev, t] of [['eleje', Math.min(0.2, L / 2)], ['vege', Math.max(L - 0.2, 0)]]) {
       const ki = path.join(munkaDir, 'elonezet', `${klip.nev}_${i + 1}_${nev}.jpg`);
-      ffmpeg(['-hide_banner', '-nostats', '-y', '-ss', t.toFixed(3), '-i', sf, '-frames:v', '1', '-vf', vf, ki], `elonezet_${klip.nev}_${i + 1}_${nev}`);
+      ffmpeg(['-hide_banner', '-nostats', '-y', '-ss', t.toFixed(3), '-i', sf, '-frames:v', '1', '-vf', vf, '-update', '1', ki], `elonezet_${klip.nev}_${i + 1}_${nev}`);
       kepek.push(ki);
     }
   });

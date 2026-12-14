@@ -96,6 +96,16 @@ Deno.test('integráció', async (t) => {
       assert.ok(!existsSync(path.join(MUNKA, 'szakaszok')), 'profilhibánál nem indulhat letöltés');
     });
 
+    await t.step('előnézet: %d a klipnévben nem képsorozat-minta', () => {
+      const r = klip(rovid('szazalek', {}, { nev: 'szaz %d' }), '--elonezet');
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      for (const f of ['szaz %d_1_eleje.jpg', 'szaz %d_1_vege.jpg', 'szaz %d_16x9_minta.jpg']) {
+        const p = path.join(MUNKA, 'elonezet', f);
+        assert.ok(existsSync(p), `hiányzik: ${f}`);
+        assert.ok(r.stdout.includes(p), `nincs a kiírt képek között: ${p}`);
+      }
+    });
+
     await t.step('előnézet: képek, kész klip nélkül', () => {
       const r = klip(VL, '--elonezet');
       assert.equal(r.status, 0, r.stdout + r.stderr);
