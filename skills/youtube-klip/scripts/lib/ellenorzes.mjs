@@ -1,0 +1,57 @@
+// Kész fájlok ellenőrzése: sávhosszak (ffprobe) és hangerő (loudnorm-mérés).
+
+import { futtat } from './futtat.mjs';
+
+export const TURES = { hossz: 0.5, lufs: 1, cel: -16, csucs: -1 };
+
+export function loudnormJson(stderr) {
+  const m = stderr.match(/\{\s*"input_i"[\s\S]*?\}/);
+  return m ? JSON.parse(m[0]) : null;
+}
+
+export function itel({ video, audio, lufs, tp }, elvart) {
+  const h = [];
+  if (video === null) h.push('nincs képsáv');
+  else if (Math.abs(video - elvart) > TURES.hossz) h.push(`a kép ${video.toFixed(2)} mp, várt ${elvart.toFixed(2)}`);
+  if (audio === null) h.push('nincs hangsáv');
+  else if (Math.abs(audio - elvart) > TURES.hossz) h.push(`a hang ${audio.toFixed(2)} mp, várt ${elvart.toFixed(2)}`);
+  if (lufs !== undefined) {
+    if (lufs === null) h.push('a hangerő nem mérhető');
+    else if (Math.abs(lufs - TURES.cel) > TURES.lufs) h.push(`hangerő ${lufs} LUFS (cél −16 ±1)`);
+  }
+  if (tp !== undefined && tp !== null && tp > TURES.csucs) h.push(`csúcs ${tp} dBTP (legfeljebb −1)`);
+  return h;
+}
+
+export function savHosszak(fajl) {
+  const r = futtat('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration:stream_disposition=attached_pic', '-of', 'json', fajl]);
+  if (r.kod !== 0) return { video: null, audio: null };
+  const s = JSON.parse(r.ki).streams ?? [];
+  const hossz = (tipus) => {
+    const x = s.find((y) => y.codec_type === tipus && y.duration !== undefined && !y.disposition?.attached_pic);
+    return x ? Number(x.duration) : null;
+  };
+  return { video: hossz('video'), audio: hossz('audio') };
+}
+
+export function videoAdat(fajl) {
+  const r = futtat('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,r_frame_rate', '-of', 'json', fajl]);
+  const s = r.kod === 0 ? JSON.parse(r.ki).streams?.[0] : null;
+  if (!s) throw new Error(`Nincs videósáv: ${fajl}`);
+  const [szam, nevezo] = s.r_frame_rate.split('/').map(Number);
+  return { w: s.width, h: s.height, fps: Math.round((nevezo ? szam / nevezo : szam) * 1000) / 1000 };
+}
+
+export function hangMeres(fajl) {
+  const r = futtat('ffmpeg', ['-hide_banner', '-nostats', '-i', fajl, '-vn', '-af', 'loudnorm=print_format=json', '-f', 'null', '-']);
+  const j = loudnormJson(r.hiba);
+  return j ? { lufs: Number(j.input_i), tp: Number(j.input_tp) } : { lufs: null, tp: null };
+}
+
+export function klipEllenoriz(fajl, elvart) {
+  const hosszak = savHosszak(fajl);
+  const hang = hosszak.audio === null ? { lufs: null, tp: null } : hangMeres(fajl);
+  const adatok = { ...hosszak, ...hang };
+  const hibak = itel(adatok, elvart);
+  return { ok: hibak.length === 0, hibak, adatok };
+}
