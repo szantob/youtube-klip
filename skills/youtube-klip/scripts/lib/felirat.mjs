@@ -7,6 +7,11 @@ export const MAX_SOR = { '16:9': 42, '9:16': 28, '1:1': 28 };
 export const MAX_FELIRAT_HOSSZ = 5;
 const ZAJ = /^(>>|\[.*\])$/;
 const MONDATVEG = /[.?!…]["”»)]*$/;
+// Ponttal végződő, de nem mondatvégi szavak: rövidítés (Dr., stb.) és sorszám (20., 2026.).
+const ROVIDITES = /^(dr|prof|stb|ill|pl|kb|ifj|id|özv|ún|vö|sz|u)\.$/iu;
+const SORSZAM = /^\d+\.$/;
+const mondatveg = (w) => MONDATVEG.test(w) && !ROVIDITES.test(w) && !SORSZAM.test(w);
+const ZAJ_MAX = 8; // ennyi szón belül kell lezárulnia egy többszavas [..] zajjelölésnek
 const SZUNET = 1.5; // ekkora csend után új felirat kezdődik
 const SZO_MAX = 1.0; // egy szó legfeljebb ennyi ideig "tart"
 const FELIRAT_MIN = 0.5; // egy felirat legalább ennyi ideig látszik
@@ -51,11 +56,31 @@ export function sorokra(szavak, max) {
   return sorok;
 }
 
+// Zajjelölések kiszűrése: az egyszavas [..] és a >>, valamint a többszavas „[Taps és nevetés]”: a '['-kel
+// kezdődő szótól a ']'-re végződőig minden kimarad. Ha ZAJ_MAX szón belül nincs lezárás, a '[' nem zajjelölés.
+function zajSzur(szavak) {
+  const ki = [];
+  for (let i = 0; i < szavak.length; i++) {
+    const w = szavak[i].w;
+    if (ZAJ.test(w)) continue;
+    if (w.startsWith('[') && !w.endsWith(']')) {
+      const zar = szavak.slice(i + 1, i + 1 + ZAJ_MAX).findIndex((x) => x.w.endsWith(']'));
+      if (zar >= 0) {
+        i += zar + 1;
+        continue;
+      }
+    }
+    ki.push(szavak[i]);
+  }
+  return ki;
+}
+
 export function feliratok(szavak, tv, arany) {
   const max = MAX_SOR[arany];
   const lista = [];
+  const szurt = zajSzur(szavak);
   tv.szakaszok.forEach((s, si) => {
-    const benne = szavak.filter((sz) => sz.t >= s.tol && sz.t < s.ig && !ZAJ.test(sz.w));
+    const benne = szurt.filter((sz) => sz.t >= s.tol && sz.t < s.ig);
     benne.forEach((sz, i) => {
       const kov = benne[i + 1];
       const veg = Math.min(kov ? kov.t : sz.t + 0.6, sz.t + SZO_MAX, s.ig);
@@ -77,7 +102,7 @@ export function feliratok(szavak, tv, arany) {
     }
     if (!akt) akt = [];
     akt.push(sz);
-    if (MONDATVEG.test(sz.w)) {
+    if (mondatveg(sz.w)) {
       blokkok.push(akt);
       akt = null;
     }

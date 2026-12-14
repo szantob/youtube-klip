@@ -164,3 +164,28 @@ Deno.test('feliratSzoveg: a javítás után égetett szöveget mutatja', () => {
   const s = feliratSzoveg({ nev: 'x', szakaszok: [{ tol: 100, ig: 110 }], cuek, aranyok: ['16:9'] });
   assert.match(s, /^0:00\.2  itt nőttek fel Hódmezővásárhelyen, aztán\.$/m);
 });
+
+Deno.test('feliratok: a rövidítés és a sorszám (Dr., 2026.) nem mondatvég', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }] }));
+  const a = feliratok([{ t: 1, w: 'Dr.' }, { t: 1.3, w: 'Kovács' }, { t: 1.6, w: 'Anna' }, { t: 1.9, w: 'elmondta.' }], tv, '16:9');
+  assert.deepEqual(a.map((c) => c.sorok.join(' ')), ['Dr. Kovács Anna elmondta.']);
+  const b = feliratok([{ t: 1, w: '2026.' }, { t: 1.3, w: 'január' }, { t: 1.6, w: '20.' }, { t: 1.9, w: 'óta,' }, { t: 2.2, w: 'stb.' }, { t: 2.5, w: 'kész.' }], tv, '16:9');
+  assert.deepEqual(b.map((c) => c.sorok.join(' ')), ['2026. január 20. óta, stb. kész.']);
+});
+
+Deno.test('feliratok: a többszavas zajjelölés ([Taps és nevetés]) sem ég be', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }] }));
+  const sz = [
+    { t: 1, w: 'Köszönöm.' }, { t: 2, w: '[Taps' }, { t: 2.3, w: 'és' }, { t: 2.6, w: 'nevetés]' },
+    { t: 4, w: 'Folytatom' }, { t: 4.3, w: '[zene]' }, { t: 4.6, w: 'tovább.' },
+  ];
+  const szoveg = feliratok(sz, tv, '16:9').map((c) => c.sorok.join(' ')).join(' | ');
+  assert.equal(szoveg, 'Köszönöm. | Folytatom tovább.');
+});
+
+Deno.test('feliratok: lezáratlan [ nem nyel el minden további szót', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }] }));
+  const sz = [{ t: 1, w: '[hibás' }, ...Array.from({ length: 12 }, (_, i) => ({ t: 1.3 + i * 0.3, w: `szó${i}` }))];
+  const szoveg = feliratok(sz, tv, '16:9').map((c) => c.sorok.join(' ')).join(' ');
+  assert.match(szoveg, /szó0 .*szó11$/);
+});
