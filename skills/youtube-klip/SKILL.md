@@ -146,6 +146,8 @@ source "<SKILL>/scripts/env.sh"
 case "$WORK/<ID>" in */Kivagasok/munka/?*) rm -rf "$WORK/<ID>" ;; esac
 ```
 
+Ha a munka közben sütifájl készült (`~/.youtube-klip/cookies.txt`, lásd **Böngészősütik**), kérdezd meg, törölheted-e; igen válasznál töröld a fájlt és a beállítófájlból a `--cookies` sort is (a Böngészősütik 4. pontja szerint).
+
 ## Profilok
 
 Profil csak akkor készül, ha a felhasználó kéri („mentsd el Kovács Anna borítóját”). Helye: `~/.youtube-klip/profilok/<azonosító>/` (Windowson `%USERPROFILE%\.youtube-klip\profilok\…`). Az azonosító ékezet nélküli, kötőjeles név, pl. `kovacs-anna`.
@@ -193,21 +195,35 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 A `klip.mjs` a yt-dlp-t maga indítja, parancssori kapcsolót nem lehet neki átadni. A yt-dlp viszont minden indításkor beolvassa a felhasználói beállítófájlját, ezért a sütik ide kerülnek.
 
 1. **Előbb kérdezd meg a felhasználót**, használhatod-e a böngészője sütijeit (a yt-dlp így a bejelentkezett YouTube-ot látja), és melyik böngészőt használja.
-2. Böngésző: macOS-en **Chrome** vagy **Firefox** (a Safari sütijeihez a terminálnak „Teljes lemezhozzáférés” kellene). Chrome-nál macOS **kulcskarika-jelszót kér** („yt-dlp hozzá szeretne férni a Chrome Safe Storage kulcshoz”): szólj előre, hogy ezt a felhasználónak kell jóváhagynia (Engedélyezés / Mindig engedélyez). Windowson **Firefox** (a Chrome és az Edge sütijeit a yt-dlp ott jellemzően nem tudja kiolvasni).
-3. Írd be a sort a beállítófájlba (ha a fájl már létezik, a meglévő sorok maradjanak):
+2. Böngésző: **Firefox** az elsőnek ajánlott, macOS-en és Windowson is (nincs vele jelszókérés). Windowson a Chrome és az Edge sütijeit a yt-dlp jellemzően nem tudja kiolvasni; macOS-en a Safariéhoz a terminálnak „Teljes lemezhozzáférés” kellene.
+   **Ha macOS-en csak Chrome van:** a Chrome sütijeit minden yt-dlp-indítás a kulcskarikából oldaná fel, és minden letöltés újra jelszót kérne (háttérben futva el is akadna). Ezért a sütiket **egyszer kimented egy fájlba**, előtérben, amíg a felhasználó a gépnél ül. Előtte szólj neki: megjelenik a macOS kulcskarika-ablaka, amely a **security** nevű programot nevezi meg (a Chrome Safe Storage kulcsához kér hozzáférést); ott az **Engedélyezés** gombot kell választania, a „Mindig engedélyez”-t ne, mert az tartósan kiadná a Chrome-ban tárolt jelszavak kulcsát bármely programnak.
+3. Írd be a sort a beállítófájlba (ha a fájl már létezik, a meglévő sorok maradjanak). **Firefox** (macOS és Windows):
 
 ```bash
 source "<SKILL>/scripts/env.sh"
 if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; else C="$(cygpath "$APPDATA")/yt-dlp/config.txt"; fi
-mkdir -p "$(dirname "$C")"; echo '--cookies-from-browser chrome' >> "$C"; cat "$C"
+mkdir -p "$(dirname "$C")"; printf '%s\n' '--cookies-from-browser firefox' >> "$C"; cat "$C"
 ```
 
-(Windowson `chrome` helyett `firefox`.) Aztán futtasd újra a megszakadt lépést.
+**Chrome macOS-en** (az `URL` helyére a videó linkje; `timeout: 600000`, előtérben): a sütik a `cookies.txt`-be kerülnek, a beállítófájlba pedig a `--cookies` sor, nem a `--cookies-from-browser`:
 
-4. A munka végén kérdezd meg, maradjon-e a beállítás. Ha nem kell, töröld a sort (a fájl többi sora maradjon):
+```bash
+source "<SKILL>/scripts/env.sh"
+S="$HOME/.youtube-klip/cookies.txt"; mkdir -p "$(dirname "$S")"
+yt-dlp --no-playlist --cookies-from-browser chrome --cookies "$HOME/.youtube-klip/cookies.txt" --skip-download "URL"
+if [ -s "$S" ]; then chmod 600 "$S"
+  C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; mkdir -p "$(dirname "$C")"
+  printf '%s\n' "--cookies \"$S\"" >> "$C"; cat "$C"
+else echo "Nem készült sütifájl."; fi
+```
+
+Aztán futtasd újra a megszakadt lépést (háttérben is mehet: a `cookies.txt` olvasása nem kér jelszót).
+
+4. A munka végén (7. rész) kérdezd meg, maradjon-e a beállítás, és ha készült `cookies.txt`, törölheted-e (a bejelentkezett YouTube sütijei vannak benne). Ha nem kell, töröld a sort (a fájl többi sora maradjon), és a sütifájlt:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
 if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; else C="$(cygpath "$APPDATA")/yt-dlp/config.txt"; fi
-grep -v '^--cookies-from-browser' "$C" > "$C.uj"; mv "$C.uj" "$C"; cat "$C"
+grep -v '^--cookies' "$C" > "$C.uj"; mv "$C.uj" "$C"; cat "$C"
+rm -f "$HOME/.youtube-klip/cookies.txt"
 ```
