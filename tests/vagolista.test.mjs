@@ -117,6 +117,8 @@ Deno.test('kimeneti fájlnév-ütközés (kis- és nagybetűtől függetlenül)'
   hibaval(ket({ nev: 'a', formatumok: [{ arany: '9:16' }] }, { nev: 'a_9x16' }), 'ez a kimeneti fájlnév már foglalt: a_9x16.mp4');
   hibaval(ket({ nev: 'a', formatumok: [{ arany: '1:1' }] }, { nev: 'A_1X1' }), 'ez a kimeneti fájlnév már foglalt: A_1X1.mp4');
   hibaval(ket({ nev: 'a_1x1' }, { nev: 'a', formatumok: [{ arany: '16:9' }, { arany: '1:1' }] }), 'ez a kimeneti fájlnév már foglalt: a_1x1.mp4');
+  // NFC („ú” egy kódpont) és NFD („u” + ékezet) alak macOS-en (APFS) ugyanaz a fájl
+  hibaval(ket({ nev: 'interj\u00fa' }, { nev: 'interju\u0301' }), 'ez a kimeneti fájlnév már foglalt');
   // pontos névegyezésnél csak a régi hibaüzenet jön, nem kettő
   const { hibak } = tervKeszit(ket({ nev: 'x' }, { nev: 'x' }), opt);
   assert.deepEqual(hibak, ['2. klip: ez a név már szerepel: x']);

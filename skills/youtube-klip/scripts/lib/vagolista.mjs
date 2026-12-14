@@ -50,7 +50,8 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     return { terv: null, hibak };
   }
   const nevek = new Set();
-  // kimeneti fájlnév (kisbetűsítve) → az eredeti alak; NTFS-en és alapértelmezett APFS-en a kis-/nagybetű nem számít
+  // kimeneti fájlnév (NFC-re hozva, kisbetűsítve) → az eredeti alak; NTFS-en és alapértelmezett APFS-en a kis-/nagybetű,
+  // APFS-en az ékezetes betű NFC/NFD alakja sem számít
   const fajlnevek = new Map();
   const klipek = vl.klipek.map((k, ki) => klipTerv(k, `${ki + 1}. klip`));
   return { terv: hibak.length ? null : { forras, klipek }, hibak };
@@ -105,7 +106,7 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     if (nevRendben) {
       for (const f of formatumok) {
         const fajlnev = `${nev}${f.utotag}.mp4`;
-        const kulcs = fajlnev.toLowerCase();
+        const kulcs = fajlnev.normalize('NFC').toLowerCase();
         if (fajlnevek.has(kulcs)) hiba(hely, `ez a kimeneti fájlnév már foglalt: ${fajlnev} (ütközik: ${fajlnevek.get(kulcs)})`);
         else fajlnevek.set(kulcs, fajlnev);
       }
