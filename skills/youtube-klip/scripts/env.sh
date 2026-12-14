@@ -41,7 +41,8 @@ case "$(uname -s)" in
     done
     unset _yk_la _yk_exe _yk_hit
     # Csőbe írva a yt-dlp a konzol kódlapját használná, és elrontaná az ékezeteket a kiírt címben.
-    yt-dlp() { command yt-dlp --encoding utf-8 "$@"; }
+    # A függvényt a hiányellenőrzés UTÁN definiáljuk, különben a `command -v` a függvényt találná meg.
+    _yk_utf8=1
     # Vegyes alakú útvonal (C:/Users/...): a Git Bash és a Windows-os programok is értik.
     OUT="$(cygpath -m "$USERPROFILE")/Videos/Kivagasok"
     YK_SCRIPTS=$(cygpath -m "$YK_SCRIPTS")
@@ -65,3 +66,7 @@ if [ -n "$_yk_missing" ]; then
   echo "youtube-klip: HIÁNYZIK:$_yk_missing  -> futtasd a telepítőt (lásd SKILL.md, Telepítés)" >&2
 fi
 unset _yk_missing _yk_exe
+if [ -n "${_yk_utf8:-}" ]; then
+  yt-dlp() { command yt-dlp --encoding utf-8 "$@"; }
+fi
+unset _yk_utf8
