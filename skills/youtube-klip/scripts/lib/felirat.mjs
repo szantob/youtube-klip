@@ -23,6 +23,7 @@ export function alapBetu(platform = process.platform) {
 const kulcs = (w) => w.replace(/[.,!?;:…"„”»«()]+$/u, '');
 
 // Pontos (kis- és nagybetűt megkülönböztető) szósorozat-csere; a hosszabb minta előbb.
+// Üres csere ({"öö": ""}): a minta szavai írásjelestül kimaradnak.
 export function javit(szavak, javitasok) {
   const szabalyok = Object.entries(javitasok)
     .map(([rossz, jo]) => ({ minta: rossz.split(/\s+/).filter(Boolean), jo }))
@@ -31,7 +32,9 @@ export function javit(szavak, javitasok) {
   const ki = [];
   for (let i = 0; i < szavak.length;) {
     const sz = szabalyok.find(({ minta }) => minta.every((m, j) => szavak[i + j] && kulcs(szavak[i + j].w) === m));
-    if (sz) {
+    if (sz && !sz.jo.trim()) {
+      i += sz.minta.length;
+    } else if (sz) {
       const utolso = szavak[i + sz.minta.length - 1].w;
       ki.push({ ...szavak[i], w: sz.jo + utolso.slice(kulcs(utolso).length) });
       i += sz.minta.length;
@@ -80,7 +83,7 @@ export function feliratok(szavak, tv, arany) {
   const lista = [];
   const szurt = zajSzur(szavak);
   tv.szakaszok.forEach((s, si) => {
-    const benne = szurt.filter((sz) => sz.t >= s.tol && sz.t < s.ig);
+    const benne = szurt.filter((sz) => sz.t >= s.tol && sz.t < s.ig && sz.w.trim());
     benne.forEach((sz, i) => {
       const kov = benne[i + 1];
       const veg = Math.min(kov ? kov.t : sz.t + 0.6, sz.t + SZO_MAX, s.ig);
@@ -129,7 +132,8 @@ export function feliratok(szavak, tv, arany) {
     }
     veg = Math.min(veg, tv.teljes);
     elozoVeg = veg;
-    if (veg > kezd) ki.push({ kezd, veg, sorok: sorokra(b.map((x) => x.w), max) });
+    const sorok = sorokra(b.map((x) => x.w), max);
+    if (veg > kezd && sorok.length) ki.push({ kezd, veg, sorok });
   });
   return ki;
 }

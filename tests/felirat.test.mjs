@@ -189,3 +189,16 @@ Deno.test('feliratok: lezáratlan [ nem nyel el minden további szót', () => {
   const szoveg = feliratok(sz, tv, '16:9').map((c) => c.sorok.join(' ')).join(' ');
   assert.match(szoveg, /szó0 .*szó11$/);
 });
+
+Deno.test('javit: az üres csere a szót írásjelestül elhagyja, nem marad üres szó vagy üres felirat', () => {
+  const sz = javit([{ t: 1, w: 'a' }, { t: 2, w: 'öö,' }, { t: 3, w: 'b' }], { 'öö': '' });
+  assert.deepEqual(sz.map((x) => x.w), ['a', 'b']);
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }] }));
+  assert.deepEqual(feliratok(sz, tv, '16:9').map((c) => c.sorok.join(' ')), ['a b']);
+  const c = feliratok(javit([{ t: 1, w: 'öö' }, { t: 5, w: 'b' }], { 'öö': ' ' }), tv, '16:9');
+  assert.ok(c.every((x) => x.sorok.length > 0), JSON.stringify(c));
+  assert.deepEqual(c.map((x) => x.sorok.join(' ')), ['b']);
+  // üres szó a bemenetben (pl. kézzel szerkesztett átirat) sem ad üres feliratot
+  const d = feliratok([{ t: 1, w: ' ' }, { t: 5, w: 'b' }], tv, '16:9');
+  assert.deepEqual(d.map((x) => x.sorok.join(' ')), ['b']);
+});

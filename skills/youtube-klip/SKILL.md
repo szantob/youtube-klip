@@ -106,7 +106,7 @@ Nézd meg a kiírt képeket (Read eszköz): `<nev>_<i>_eleje/vege.jpg` – a sza
 
 **Feliratos klipnél a szöveget is hagyasd jóvá** – az automatikus felirat a neveket, helyneveket gyakran félrehallja („Hód mező vásárhelyen” = „Hódmezővásárhelyen”). Az előnézet kiírja: `Felirat szövege: …/elonezet/<nev>.felirat.txt`. Olvasd be (Read eszköz), és másold be a felhasználónak sima szövegként, a fejléc adataival (szakaszok, hossz, névkiírás). Emeld ki a gyanús szavakat (furcsa név, helynév, értelmetlen szókapcsolat), és kérdezd meg: „Ez hangzik el? Van javítanivaló?” Végső vágás csak a rábólintás után.
 
-Ha javít: a klip `felirat.javitasok` mezőjébe írd, kulcsként a `.felirat.txt`-ben látott szósort, a szavak végéről az írásjeleket elhagyva (pl. `{ "Hód mező vásárhelyen": "Hódmezővásárhelyen" }`; pontos egyezés, kis- és nagybetű számít). A klip javításai a profil javításaihoz adódnak (a profilét nem kell bemásolni). Futtasd újra az előnézetet (gyors, a szakaszok megvannak), és mutasd meg a megváltozott sorokat. Ha a felhasználó kéri, a javítás a személy profiljába is kerüljön (`felirat.javitasok`, lásd Profilok).
+Ha javít: a klip `felirat.javitasok` mezőjébe írd, kulcsként a `.felirat.txt`-ben látott szósort, a szavak végéről az írásjeleket elhagyva (pl. `{ "Hód mező vásárhelyen": "Hódmezővásárhelyen" }`; pontos egyezés, kis- és nagybetű számít). Üres érték (`{ "öö": "" }`) a szót írásjelestül kihagyja. A klip javításai a profil javításaihoz adódnak (a profilét nem kell bemásolni). Futtasd újra az előnézetet (gyors, a szakaszok megvannak), és mutasd meg a megváltozott sorokat. Ha a felhasználó kéri, a javítás a személy profiljába is kerüljön (`felirat.javitasok`, lásd Profilok).
 
 ## 5. Összeállítás
 
