@@ -353,3 +353,61 @@ Deno.test('yt-dlp: két csonka szakasz → tartalék út: teljes letöltés és 
     Deno.removeSync(dir, { recursive: true });
   }
 });
+
+Deno.test('gyorsítótár: a kért tartományt egy korábbi, bővebb szakaszból vágja, letöltés nélkül', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const m = path.join(dir, 'm');
+  mkdirSync(path.join(m, 'szakaszok'), { recursive: true });
+  mintaKeszit(szakaszFajl(m, 0, 20), 20);
+  writeFileSync(path.join(m, 'szakaszok', 'forras.json'), JSON.stringify({ tipus: 'youtube', id: 'abc' }));
+  writeFileSync(path.join(m, 'szakaszok', '4.000-13.000.tmp.mp4'), 'félbehagyott');
+  const cs = ytForgatokonyv([]);
+  const naplo = [];
+  try {
+    const f = szakaszLetolt(YT, 5, 12, m, (s) => naplo.push(s));
+    assert.equal(cs.hivasok.length, 0, 'a gyorsítótárban megvolt a tartomány, mégis letöltötte');
+    assert.equal(f, szakaszFajl(m, 5, 12));
+    hosszKozel(f, 7);
+    assert.ok(naplo.some((s) => /gyorsítótárból \(0:00:00\.000–0:00:20\.000\)/.test(s)), naplo.join('\n'));
+    // a bővebb (forrás) szakasz megmaradt
+    hosszKozel(szakaszFajl(m, 0, 20), 20);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('gyorsítótár: ha már van teljes.mp4, abból vág, letöltés nélkül', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const m = path.join(dir, 'm');
+  mkdirSync(path.join(m, 'szakaszok'), { recursive: true });
+  mintaKeszit(path.join(m, 'teljes.mp4'), 30);
+  const cs = ytForgatokonyv([]);
+  const naplo = [];
+  try {
+    const f = szakaszLetolt(YT, 3, 9, m, (s) => naplo.push(s));
+    assert.equal(cs.hivasok.length, 0, 'a teljes.mp4 megvolt, mégis letöltötte');
+    hosszKozel(f, 6);
+    assert.ok(naplo.some((s) => /teljes letöltésből/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('gyorsítótár: a tartományt csak részben fedő szakaszt nem használja', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const m = path.join(dir, 'm');
+  mkdirSync(path.join(m, 'szakaszok'), { recursive: true });
+  mintaKeszit(szakaszFajl(m, 0, 10), 10);
+  const minta7 = path.join(dir, 'minta7.mp4');
+  mintaKeszit(minta7, 7);
+  const cs = ytForgatokonyv([{ fajl: minta7 }]);
+  try {
+    hosszKozel(szakaszLetolt(YT, 5, 12, m), 7);
+    assert.equal(cs.hivasok.length, 1);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});

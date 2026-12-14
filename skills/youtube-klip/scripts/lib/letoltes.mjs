@@ -1,5 +1,6 @@
 // Szakaszok letöltése: yt-dlp szakaszletöltés újracsatlakozással; csonka eredménynél egy újrapróba,
-// aztán tartalék út (teljes letöltés + helyi vágás). Helyi forrásnál helyi vágás. A jó szakaszt újrahasznosítja.
+// aztán tartalék út (teljes letöltés + helyi vágás). Helyi forrásnál helyi vágás. A jó szakaszt újrahasznosítja,
+// és a kért tartományt egy bővebb korábbi szakaszból vagy a teljes letöltésből vágja, ha az már megvan.
 
 import path from 'node:path';
 import process from 'node:process';
@@ -157,6 +158,36 @@ function gyorsitotarForras(forras, munkaDir, naplo) {
   writeFileSync(jel, most, 'utf8');
 }
 
+// A finomítás (tol/ig ±0,3 mp) új szakasznevet ad; ha a kért tartomány már megvan egy korábbi szakaszban vagy
+// a teljes letöltésben, abból vágunk (újrakódolással, képkockapontosan), nem töltünk le újra. A legrövidebb
+// fedő szakasz az első; a teljes.mp4 csak utána. Ha a helyi vágás mégsem sikerül, letöltünk.
+const SZAKASZ_NEV = /^(\d+\.\d{3})-(\d+\.\d{3})\.mp4$/;
+function gyorsitotarbol(munkaDir, tol, ig, cel, naplo) {
+  const dir = path.join(munkaDir, 'szakaszok');
+  const jeloltek = readdirSync(dir).flatMap((n) => {
+    const m = n.match(SZAKASZ_NEV);
+    if (!m) return [];
+    const a = Number(m[1]), b = Number(m[2]), f = path.join(dir, n);
+    return a <= tol + 1e-6 && b >= ig - 1e-6 && f !== cel ? [{ a, b, f }] : [];
+  }).sort((x, y) => (x.b - x.a) - (y.b - y.a));
+  const proba = (uzenet, ...vagas) => {
+    naplo(uzenet);
+    try {
+      helyiVagas(...vagas);
+      return true;
+    } catch (e) {
+      naplo(`Ez nem sikerült (${e.message}); letöltöm.`);
+      return false;
+    }
+  };
+  for (const { a, b, f } of jeloltek) {
+    if (!jo(f, b - a)) continue;
+    if (proba(`Szakasz a gyorsítótárból (${formatIdo(a)}–${formatIdo(b)})`, f, tol - a, ig - a, cel, a)) return true;
+  }
+  const teljes = path.join(munkaDir, 'teljes.mp4');
+  return existsSync(teljes) && proba('Szakasz a teljes letöltésből', teljes, tol, ig, cel);
+}
+
 export function szakaszLetolt(forras, tol, ig, munkaDir, naplo = () => {}) {
   mkdirSync(path.join(munkaDir, 'szakaszok'), { recursive: true });
   gyorsitotarForras(forras, munkaDir, naplo);
@@ -166,6 +197,7 @@ export function szakaszLetolt(forras, tol, ig, munkaDir, naplo = () => {}) {
     helyiVagas(forras.ertek, tol, ig, cel);
     return cel;
   }
+  if (gyorsitotarbol(munkaDir, tol, ig, cel, naplo)) return cel;
   for (let probal = 1; probal <= 2; probal++) {
     naplo(`Szakasz letöltése (${probal}. próba): ${formatIdo(tol)}–${formatIdo(ig)}`);
     if (ytSzakasz(forras.ertek, tol, ig, cel, naplo) && jo(cel, ig - tol)) return cel;
