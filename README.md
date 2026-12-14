@@ -33,7 +33,7 @@ Példák, a Code fülön:
 - *„Kovács Anna hozzászólásából a legütősebb fél perc, a szokásos borítóval.”*
 - *„Mentsd el Kovács Annának ezt a borítót és ezt a záróképet.”*
 
-Claude vágás előtt megmutatja a kezdetet, a véget, az első és utolsó mondatot, a hosszt és a kiegészítőket, álló változatnál és feliratnál egy mintaképet is. Utána lehet finomítani: „lemaradt az első szó”, „a válasz is kell”, „vedd ki a közbeszólást”. A végén megnyitja a mappát, és rákérdez, törölheti-e a munkafájlokat.
+Claude vágás előtt megmutatja a kezdetet, a véget, az első és utolsó mondatot, a hosszt és a kiegészítőket, álló változatnál és feliratnál egy mintaképet is; feliratnál a felirat szövegét is jóváhagyásra mutatja (az automatikus felirat a neveket gyakran félrehallja). Utána lehet finomítani: „lemaradt az első szó”, „a válasz is kell”, „vedd ki a közbeszólást”. A végén megnyitja a mappát, és rákérdez, törölheti-e a munkafájlokat.
 
 **Borító és zárókép** opcionális: csak akkor kerül a videóba, ha kéred, vagy a profilodban szerepel. Lehet külön állókép a klip előtt/után, ráúsztatott kép az első/utolsó másodpercekben, vagy csak beágyazott előnézeti kép.
 
@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\sk
 | `--ellenoriz` / `-Ellenoriz` | csak kiírja, mi van meg |
 | `--frissit` / `-Frissit` | a yt-dlp-t is frissíti (ha a YouTube változik, ez kell) |
 
-- **macOS:** az ffmpeg/ffprobe (ffmpeg.martin-riedl.de) és a deno (GitHub) mindig a `~/.youtube-klip/bin` mappába kerül, közvetlenül a kiadóktól; a Homebrew ffmpeg-jében nincs libass, így feliratot sem tud égetni. A yt-dlp Homebrew-val jön, ha az fent van (Apple Silicon, macOS 15+), különben szintén a GitHubról. A Homebrew-t szándékosan nem telepíti, mert az rendszergazdai jelszót kér.
+- **macOS:** az ffmpeg/ffprobe (ffmpeg.martin-riedl.de) és a deno (GitHub) a `~/.youtube-klip/bin` mappába kerül, közvetlenül a kiadóktól, ha hiányzik (az ffmpeg akkor is, ha a meglévő nem tud feliratot égetni: a Homebrew ffmpeg-jében nincs libass). A meglévő, feliratképes ffmpeg-et és a meglévő deno-t megtartja. A yt-dlp Homebrew-val jön, ha az fent van (Apple Silicon, macOS 15+), különben szintén a GitHubról. A Homebrew-t szándékosan nem telepíti, mert az rendszergazdai jelszót kér.
 - **Windows:** winget-csomagok: `yt-dlp.yt-dlp`, `Gyan.FFmpeg`, `DenoLand.Deno`. Rendszergazdai jog nem kell.
 
 ## Felépítés

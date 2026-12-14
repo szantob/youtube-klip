@@ -21,7 +21,7 @@ Beállítja a `PATH`-t, és ezeket: `OUT` (kész klipek), `WORK` (munkamappa), `
 
 Szólj egy mondatban, hogy telepítesz, és hogy ez pár percig tart.
 
-**macOS** – nem kér jelszót: `bash "<SKILL>/scripts/telepit-mac.sh"`. Az ffmpeg-et, ffprobe-ot és deno-t a `~/.youtube-klip/bin` mappába tölti le (a Homebrew ffmpeg nem tud feliratot égetni), a yt-dlp-hez a Homebrew-t használja, ha van. **A Homebrew-t ne telepítsd** és `sudo`-t ne használj: jelszót kérne, amit nem tudsz beírni.
+**macOS** – nem kér jelszót: `bash "<SKILL>/scripts/telepit-mac.sh"`. Az ffmpeg-et, ffprobe-ot és deno-t a `~/.youtube-klip/bin` mappába tölti le, ha hiányzik (ffmpeg-nél: ha nincs, vagy nem tud feliratot égetni, mint a Homebrew-é), a yt-dlp-hez a Homebrew-t használja, ha van. **A Homebrew-t ne telepítsd** és `sudo`-t ne használj: jelszót kérne, amit nem tudsz beírni.
 
 **Windows:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<SKILL>/scripts/telepit-windows.ps1"`
 
