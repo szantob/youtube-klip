@@ -7,7 +7,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { existsSync, statSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync, mkdirSync, copyFileSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 
 const KLIP = fileURLToPath(new URL('../skills/youtube-klip/scripts/klip.mjs', import.meta.url));
 
@@ -31,9 +31,10 @@ Deno.test('integráció', async (t) => {
   try {
     const OUT = path.join(tmp, 'out'), WORK = path.join(tmp, 'work'), PROF = path.join(tmp, 'profilok');
     const MUNKA = path.join(WORK, 'forras');
-    const klip = (vlFajl, ...extra) => spawnSync(Deno.execPath(), ['run', '-A', KLIP, vlFajl, ...extra], {
-      encoding: 'utf8', env: { ...process.env, OUT, WORK, YK_PROFILOK: PROF },
+    const klipEnv = (env, ...args) => spawnSync(Deno.execPath(), ['run', '-A', KLIP, ...args], {
+      encoding: 'utf8', env: { ...process.env, OUT, WORK, YK_PROFILOK: PROF, ...env },
     });
+    const klip = (...args) => klipEnv({}, ...args);
 
     // --- előkészítés ---
     ff(['-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=25:duration=60', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=60',
@@ -103,6 +104,21 @@ Deno.test('integráció', async (t) => {
         const p = path.join(MUNKA, 'elonezet', f);
         assert.ok(existsSync(p), `hiányzik: ${f}`);
         assert.ok(r.stdout.includes(p), `nincs a kiírt képek között: ${p}`);
+      }
+    });
+
+    await t.step('hibás bemenet: null vágólista, ismeretlen kapcsoló, két argumentum → 2-es kód', () => {
+      const nul = path.join(tmp, 'null.json');
+      writeFileSync(nul, 'null');
+      let r = klip(nul);
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /nem JSON-objektum/);
+      assert.doesNotMatch(r.stderr, /TypeError/);
+      const jo = rovid('kapcsolo', {});
+      for (const args of [[jo, '--elonezet=1'], [jo, '-e'], [jo, jo], []]) {
+        r = klip(...args);
+        assert.equal(r.status, 2, JSON.stringify(args) + r.stdout + r.stderr);
+        assert.match(r.stderr, /Használat/);
       }
     });
 

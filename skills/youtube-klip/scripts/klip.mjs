@@ -22,10 +22,16 @@ function kilep(kod, uzenetek) {
   process.exit(kod);
 }
 
+const HASZNALAT = 'Használat: deno run -A klip.mjs <vagolista.json> [--elonezet]';
 const argv = process.argv.slice(2);
+// ismeretlen kapcsoló (pl. --elonezet=1) ne induljon el csendben teljes renderként
+const ismeretlen = argv.filter((a) => a.startsWith('-') && a !== '--elonezet');
+const poz = argv.filter((a) => !a.startsWith('-'));
+if (ismeretlen.length || poz.length !== 1) {
+  kilep(2, [...(ismeretlen.length ? [`Ismeretlen kapcsoló: ${ismeretlen.join(' ')}`] : []), HASZNALAT]);
+}
 const elonezet = argv.includes('--elonezet');
-const vlFajl = argv.find((a) => !a.startsWith('--'));
-if (!vlFajl) kilep(2, ['Használat: deno run -A klip.mjs <vagolista.json> [--elonezet]']);
+const vlFajl = poz[0];
 const { OUT, WORK } = process.env;
 if (!OUT || !WORK) kilep(2, ['Hiányzik az OUT vagy a WORK: előbb töltsd be az env.sh-t.']);
 
@@ -35,6 +41,7 @@ try {
 } catch (e) {
   kilep(2, [`A vágólista nem olvasható: ${e.message}`]);
 }
+if (!vl || typeof vl !== 'object' || Array.isArray(vl)) kilep(2, ['A vágólista nem JSON-objektum.']);
 
 // Profilok: a felső szintű "profil" és a klipek saját "profil" mezője; mindegyiket egyszer töltjük be.
 // Az azonosító mappanév a profilok alatt, ezért csak betű, szám, pont, _ és - lehet benne.
@@ -63,12 +70,15 @@ for (const id of profilIdk) {
 const { terv, hibak } = tervKeszit(vl, { vagolistaDir: path.dirname(path.resolve(vlFajl)), profilok });
 if (!terv) kilep(2, ['A vágólista hibás:', ...hibak.map((h) => `  - ${h}`)]);
 
-// Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
-if (terv.klipek.some((k) => k.felirat || k.nevkiiras) && !ffmpegAssVan()) kilep(2, [ASS_HIANY]);
-
 const munkaDir = path.join(WORK, terv.forras.id);
-for (const d of ['szakaszok', 'naplo', 'elonezet', 'kesz']) mkdirSync(path.join(munkaDir, d), { recursive: true });
-if (!elonezet) mkdirSync(OUT, { recursive: true });
+try {
+  // Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
+  if (terv.klipek.some((k) => k.felirat || k.nevkiiras) && !ffmpegAssVan()) kilep(2, [ASS_HIANY]);
+  for (const d of ['szakaszok', 'naplo', 'elonezet', 'kesz']) mkdirSync(path.join(munkaDir, d), { recursive: true });
+  if (!elonezet) mkdirSync(OUT, { recursive: true });
+} catch (e) {
+  kilep(2, [`A munka nem indítható: ${e.message}`]);
+}
 
 function ffmpeg(args, nev) {
   const r = futtat('ffmpeg', args, { cwd: munkaDir });
