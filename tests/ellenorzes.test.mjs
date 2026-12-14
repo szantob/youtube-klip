@@ -44,6 +44,26 @@ Deno.test('klipEllenoriz: teljesen néma hangsáv nem megy át', () => {
   }
 });
 
+Deno.test('savHosszak/itel: olvashatatlan fájl egyetlen érthető hiba', () => {
+  const h = itel(savHosszak('nincs-ilyen-fajl-xyz.mp4'), 5);
+  assert.equal(h.length, 1, JSON.stringify(h));
+  assert.match(h[0], /^a fájl nem olvasható: /);
+});
+
+Deno.test('klipEllenoriz: hangsáv nélküli fájlnál nincs külön hangerő-hiba', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-ell-' });
+  try {
+    const f = `${dir}/kep.mp4`;
+    const r = futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25:duration=2',
+      '-c:v', 'libx264', '-preset', 'ultrafast', f]);
+    assert.equal(r.kod, 0, r.hiba);
+    const e = klipEllenoriz(f, 2);
+    assert.deepEqual(e.hibak, ['nincs hangsáv']);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
 Deno.test('futtat: nem létező program → érthető hiba', () => {
   assert.throws(() => futtat('nincs-ilyen-program-xyz', []), /Nem indítható: nincs-ilyen-program-xyz/);
 });

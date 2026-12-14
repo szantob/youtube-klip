@@ -19,7 +19,8 @@ export function mertHiba(mert) {
     : 'A klip hangja néma: a hangerő nem állítható be (−16 LUFS). Ellenőrizd a szakaszt.';
 }
 
-export function itel({ video, audio, lufs, tp }, elvart) {
+export function itel({ video, audio, lufs, tp, hiba }, elvart) {
+  if (hiba) return [`a fájl nem olvasható: ${hiba}`];
   const h = [];
   if (video === null) h.push('nincs képsáv');
   else if (Math.abs(video - elvart) > TURES.hossz) h.push(`a kép ${video.toFixed(2)} mp, várt ${elvart.toFixed(2)}`);
@@ -37,7 +38,8 @@ export function itel({ video, audio, lufs, tp }, elvart) {
 
 export function savHosszak(fajl) {
   const r = futtat('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,duration:stream_disposition=attached_pic', '-of', 'json', fajl]);
-  if (r.kod !== 0) return { video: null, audio: null };
+  // az ffprobe hibáját továbbadjuk: hiányzó vagy sérült fájlnál ne „nincs képsáv; nincs hangsáv” legyen a jelentés
+  if (r.kod !== 0) return { video: null, audio: null, hiba: r.hiba.trim().split(/\r?\n/)[0] || 'ismeretlen hiba' };
   const s = JSON.parse(r.ki).streams ?? [];
   const hossz = (tipus) => {
     const x = s.find((y) => y.codec_type === tipus && y.duration !== undefined && !y.disposition?.attached_pic);
@@ -64,7 +66,8 @@ export function hangMeres(fajl) {
 
 export function klipEllenoriz(fajl, elvart) {
   const hosszak = savHosszak(fajl);
-  const hang = hosszak.audio === null ? { lufs: null, tp: null } : hangMeres(fajl);
+  // hangsáv nélkül a „nincs hangsáv” elég; hangerő-üzenet ne legyen mellette
+  const hang = hosszak.audio === null ? { lufs: undefined, tp: undefined } : hangMeres(fajl);
   const adatok = { ...hosszak, ...hang };
   const hibak = itel(adatok, elvart);
   return { ok: hibak.length === 0, hibak, adatok };
