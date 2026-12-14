@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
-import { loudnormJson, itel, savHosszak, videoAdat, klipEllenoriz, assSzuroVan, ffmpegAssVan, ASS_HIANY } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
+import { loudnormJson, mertHiba, itel, savHosszak, videoAdat, klipEllenoriz, assSzuroVan, ffmpegAssVan, ASS_HIANY } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
 
 Deno.test('loudnormJson', () => {
   const stderr = 'valami\n[Parsed_loudnorm_0 @ 0000]\n{\n\t"input_i" : "-31.14",\n\t"input_tp" : "-11.36",\n\t"target_offset" : "0.52"\n}\n';
   assert.deepEqual(loudnormJson(stderr), { input_i: '-31.14', input_tp: '-11.36', target_offset: '0.52' });
   assert.equal(loudnormJson('semmi'), null);
+});
+
+Deno.test('mertHiba: néma vagy hiányzó hangmérés', () => {
+  assert.match(mertHiba({ input_i: '-inf', input_tp: '-inf', input_lra: '0.00', input_thresh: '-inf', target_offset: 'inf' }), /néma/);
+  assert.equal(mertHiba({ input_i: '-23.1', input_tp: '-5', input_lra: '3', input_thresh: '-33', target_offset: '0.1' }), null);
+  assert.match(mertHiba(null), /nem adott eredményt/);
 });
 
 Deno.test('itel', () => {

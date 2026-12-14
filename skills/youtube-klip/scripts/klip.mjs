@@ -14,7 +14,7 @@ import { szakaszLetolt } from './lib/letoltes.mjs';
 import { szavakBeolvas } from './lib/szavak.mjs';
 import { javit, feliratok, assKeszit, alapBetu, feliratSzoveg } from './lib/felirat.mjs';
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
-import { videoAdat, loudnormJson, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
+import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 
 function kilep(kod, uzenetek) {
@@ -137,7 +137,8 @@ terv.klipek.forEach((klip, ki) => {
       }
     } else {
       mert = loudnormJson(ffmpeg(grafKeszit({ klip, bemenetek, mod: 'hang' }), `${klip.nev}_hangmeres`).hiba);
-      if (!mert) throw new Error('A hangmérés nem adott eredményt.');
+      const mh = mertHiba(mert);
+      if (mh) throw new Error(mh);
     }
     for (const f0 of klip.formatumok) {
       const formatum = kimenetMeret(f0, forras);

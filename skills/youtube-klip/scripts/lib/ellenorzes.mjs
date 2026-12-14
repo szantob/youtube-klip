@@ -9,6 +9,16 @@ export function loudnormJson(stderr) {
   return m ? JSON.parse(m[0]) : null;
 }
 
+// A loudnorm első menetének eredménye használható-e a második menethez. Néma hangnál "-inf"/"inf"
+// értékek jönnek; ezekkel az ffmpeg angol hibával („measured_I out of range”) állna le.
+export function mertHiba(mert) {
+  if (!mert) return 'A hangmérés nem adott eredményt.';
+  const kell = ['input_i', 'input_tp', 'input_lra', 'input_thresh', 'target_offset'];
+  return kell.every((k) => Number.isFinite(Number(mert[k])))
+    ? null
+    : 'A klip hangja néma: a hangerő nem állítható be (−16 LUFS). Ellenőrizd a szakaszt.';
+}
+
 export function itel({ video, audio, lufs, tp }, elvart) {
   const h = [];
   if (video === null) h.push('nincs képsáv');
