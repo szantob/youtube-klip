@@ -112,24 +112,32 @@ export function feliratok(szavak, tv, arany) {
   }
   if (akt) blokkok.push(akt);
 
-  // Áttűnésnél a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a következő
-  // felirat kezdete megelőzheti, elérheti vagy alig követheti az előzőét. Tolunk, ha a következő blokk másik
-  // szakaszból jön és FELIRAT_MIN-en belül kezdődik, vagy ha (egy korábbi tolás miatt) nem kezdődik később:
-  // az előző legalább FELIRAT_MIN ideig látszik, a következő az előző végén kezdődik (nincs fordított, eldobott,
-  // villanásnyi vagy egymásra lógó felirat). Egy szakaszon belül, sorrendben jövő blokkoknál a régi szabály
-  // marad: a felirat legkésőbb a következő kezdetéig tart, így sok gyors, rövid mondat sem csúsztatja el a
-  // későbbieket. A felirat sosem lóg túl a klip végén.
+  // Egy szakaszon belül a FELIRAT_MIN-nél hamarabb követett blokkot (pl. „Jó? Akkor mehetünk.”) összevonjuk a
+  // következővel, ha együtt is elférnek (2 sor, MAX_FELIRAT_HOSSZ): így a gyors, rövid mondatok sora sem villan,
+  // és nem is csúszik el.
+  const vont = [];
+  for (const b of blokkok) {
+    const e = vont[vont.length - 1];
+    const befer = e && sorokra([...e, ...b].map((x) => x.w), max).length <= 2 && b[b.length - 1].veg - e[0].kezd <= MAX_FELIRAT_HOSSZ;
+    if (befer && b[0].si === e[0].si && b[0].kezd - e[0].kezd < FELIRAT_MIN) e.push(...b);
+    else vont.push([...b]);
+  }
+
+  // Minden felirat legalább FELIRAT_MIN ideig látszik, és legkésőbb a következő kezdetéig tart; ha a következő
+  // ennél hamarabb (vagy egy korábbi tolás miatt nem később) kezdődne, azt toljuk az előző végére. Ez kell
+  // áttűnésnél is: ott a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a
+  // következő felirat kezdete megelőzheti, elérheti vagy alig követheti az előzőét. Nincs fordított, eldobott,
+  // villanásnyi vagy egymásra lógó felirat; a tolás blokkonként legfeljebb FELIRAT_MIN, és az első olyan
+  // blokknál elfogy, amelyik a következő kezdete előtt több mint FELIRAT_MIN-nel indul.
+  // Egy felirat legfeljebb MAX_FELIRAT_HOSSZ + 0,3 mp (az utolsó szó utáni ráhagyás). A felirat sosem lóg túl a
+  // klip végén (ez az egyetlen eset, amikor FELIRAT_MIN-nél rövidebb lehet).
   const ki = [];
   let elozoVeg = -Infinity;
-  blokkok.forEach((b, i) => {
+  vont.forEach((b, i) => {
     const kezd = Math.max(b[0].kezd, elozoVeg);
     let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
-    const kov = blokkok[i + 1];
-    if (kov) {
-      const k = kov[0].kezd;
-      const tol = k <= kezd || (kov[0].si !== b[0].si && k < kezd + FELIRAT_MIN);
-      veg = Math.min(veg, tol ? Math.max(k, kezd + FELIRAT_MIN) : k);
-    }
+    const kov = vont[i + 1];
+    if (kov) veg = Math.min(veg, Math.max(kov[0].kezd, kezd + FELIRAT_MIN));
     veg = Math.min(veg, tv.teljes);
     elozoVeg = veg;
     const sorok = sorokra(b.map((x) => x.w), max);

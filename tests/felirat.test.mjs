@@ -4,6 +4,11 @@ import { idovonal } from '../skills/youtube-klip/scripts/lib/idovonal.mjs';
 
 const kozel = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 const klip = (o) => ({ atmenet: 'vagas', borito: null, zaro: null, ...o });
+// minden felirat (a végéről kiveve darab kivételével) legalább 0,5 mp, és nincs átfedés
+const legalabbFel = (c, kiveve = 0) => {
+  for (const x of c.slice(0, c.length - kiveve)) assert.ok(x.veg - x.kezd >= 0.5 - 1e-9, `túl rövid felirat: ${JSON.stringify(x)} – ${JSON.stringify(c)}`);
+  for (let i = 1; i < c.length; i++) assert.ok(c[i].kezd >= c[i - 1].veg - 1e-9, `átfedés/sorrendhiba: ${JSON.stringify(c)}`);
+};
 
 Deno.test('javit: egy- és többszavas csere, írásjel marad', () => {
   const sz = [{ t: 1, w: 'Kovát' }, { t: 2, w: 'Anna.' }, { t: 3, w: 'Kovát,' }, { t: 4, w: 'Kovátné' }];
@@ -66,10 +71,14 @@ Deno.test('feliratok: sok gyors, rövid mondat nem tolja el a későbbi felirato
   const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 10 }] }));
   const sz = [...Array.from({ length: 12 }, (_, i) => ({ t: i * 0.3, w: 'Igen.' })), { t: 4, w: 'Utána' }, { t: 4.3, w: 'jön.' }];
   const c = feliratok(sz, tv, '16:9');
-  assert.equal(c.length, 13);
-  c.slice(0, 12).forEach((x, i) => kozel(x.kezd, i * 0.3));
-  kozel(c[12].kezd, 4);
-  for (let i = 1; i < c.length; i++) assert.ok(c[i].kezd >= c[i - 1].veg - 1e-9, `átfedés: ${JSON.stringify(c)}`);
+  // a 0,3 mp-enként jövő mondatok párosával egy feliratba kerülnek (különben 0,5 mp alatt villannának)
+  assert.equal(c.length, 7);
+  c.slice(0, 6).forEach((x, i) => {
+    kozel(x.kezd, i * 0.6);
+    assert.deepEqual(x.sorok, ['Igen. Igen.']);
+  });
+  kozel(c[6].kezd, 4);
+  legalabbFel(c);
 });
 
 Deno.test('feliratok: a felirat nem lóg túl a klip végén', () => {
@@ -201,4 +210,47 @@ Deno.test('javit: az üres csere a szót írásjelestül elhagyja, nem marad ür
   // üres szó a bemenetben (pl. kézzel szerkesztett átirat) sem ad üres feliratot
   const d = feliratok([{ t: 1, w: ' ' }, { t: 5, w: 'b' }], tv, '16:9');
   assert.deepEqual(d.map((x) => x.sorok.join(' ')), ['b']);
+});
+
+Deno.test('feliratok: áttűnés utáni tolásnál a következő, azonos szakaszbeli felirat sem villan', () => {
+  const tv = idovonal(klip({ atmenet: 'attunes', szakaszok: [{ tol: 100, ig: 110 }, { tol: 200, ig: 210 }] }));
+  const sz = [{ t: 109.6, w: 'Na.' }, { t: 200.02, w: 'Igen.' }, { t: 200.45, w: 'Tehát' }, { t: 200.9, w: 'ez' }];
+  const c = feliratok(sz, tv, '16:9');
+  legalabbFel(c);
+  assert.equal(c.map((x) => x.sorok.join(' ')).join(' '), 'Na. Igen. Tehát ez');
+});
+
+Deno.test('feliratok: egy szakaszon belül a gyorsan követett rövid mondat is legalább 0,5 mp', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 20 }] }));
+  const c = feliratok([{ t: 5, w: 'Jó?' }, { t: 5.2, w: 'Akkor' }, { t: 5.5, w: 'mehetünk.' }, { t: 9, w: 'Utána.' }], tv, '16:9');
+  legalabbFel(c);
+  assert.ok(c[0].veg - c[0].kezd >= 0.5 - 1e-9);
+});
+
+// rögzített seedű álvéletlen (mulberry32)
+function veletlen(seed) {
+  return () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+Deno.test('feliratok: véletlen szósorozaton minden felirat (az utolsó kivételével) legalább 0,5 mp, nincs átfedés', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 60 }] }));
+  for (const seed of [1, 7, 42, 2026]) {
+    const r = veletlen(seed);
+    let t = 1;
+    const sz = Array.from({ length: 60 }, (_, i) => {
+      const x = { t, w: `s${i}${r() < 0.35 ? '.' : ''}` };
+      t += 0.15 + r() * 0.45;
+      return x;
+    });
+    for (const arany of ['16:9', '9:16']) {
+      const c = feliratok(sz, tv, arany);
+      legalabbFel(c, 1);
+      assert.equal(c.flatMap((x) => x.sorok).join(' ').split(' ').length, 60, 'szó veszett el');
+    }
+  }
 });
