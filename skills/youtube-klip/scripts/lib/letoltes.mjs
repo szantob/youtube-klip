@@ -2,7 +2,7 @@
 // aztán tartalék út (teljes letöltés + helyi vágás). Helyi forrásnál helyi vágás. A jó szakaszt újrahasznosítja.
 
 import path from 'node:path';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { futtat } from './futtat.mjs';
 import { savHosszak, itel } from './ellenorzes.mjs';
 import { formatIdo } from './ido.mjs';
@@ -68,8 +68,40 @@ function ytTeljes(url, munkaDir) {
   return cel;
 }
 
+// A szakaszfájl neve csak a tol/ig-ből áll, a munkamappa pedig a terv id-jéből (helyi forrásnál a fájlnévből),
+// így két azonos nevű helyi fájl, vagy a helyben lecserélt fájl, ugyanazt a mappát kapja. Ezért a szakaszok/
+// mellé feljegyezzük a forrás azonosítóját; ha más forrás jön, a régi szakaszokat (és a teljes letöltést) töröljük.
+function forrasAzonosito(forras) {
+  if (forras.tipus !== 'helyi') return { tipus: forras.tipus, id: forras.id ?? forras.ertek };
+  try {
+    const st = statSync(forras.ertek);
+    return { tipus: 'helyi', ertek: forras.ertek, meret: st.size, modositva: st.mtimeMs };
+  } catch {
+    return { tipus: 'helyi', ertek: forras.ertek };
+  }
+}
+
+function gyorsitotarForras(forras, munkaDir, naplo) {
+  const dir = path.join(munkaDir, 'szakaszok');
+  const jel = path.join(dir, 'forras.json');
+  const most = JSON.stringify(forrasAzonosito(forras));
+  let regi = null;
+  try {
+    regi = readFileSync(jel, 'utf8');
+  } catch { /* még nincs feljegyzés */ }
+  if (regi === most) return;
+  const regiek = readdirSync(dir).filter((n) => n !== 'forras.json');
+  if (regiek.length || existsSync(path.join(munkaDir, 'teljes.mp4'))) {
+    naplo('A munkamappában korábbi, más forrásból (vagy azóta módosult fájlból) készült szakaszok vannak; ezeket törlöm, és újra elkészítem.');
+    for (const n of regiek) rmSync(path.join(dir, n), { recursive: true, force: true });
+    rmSync(path.join(munkaDir, 'teljes.mp4'), { force: true });
+  }
+  writeFileSync(jel, most, 'utf8');
+}
+
 export function szakaszLetolt(forras, tol, ig, munkaDir, naplo = () => {}) {
   mkdirSync(path.join(munkaDir, 'szakaszok'), { recursive: true });
+  gyorsitotarForras(forras, munkaDir, naplo);
   const cel = szakaszFajl(munkaDir, tol, ig);
   if (jo(cel, ig - tol)) return cel;
   if (forras.tipus === 'helyi') {

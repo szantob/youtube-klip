@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { statSync } from 'node:fs';
-import { copyFileSync } from 'node:fs';
+import { statSync, copyFileSync } from 'node:fs';
 import { youtubeHiba, szakaszFajl, szakaszLetolt, folyamat } from '../skills/youtube-klip/scripts/lib/letoltes.mjs';
 import { futtat } from '../skills/youtube-klip/scripts/lib/futtat.mjs';
-import { savHosszak } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
+import { savHosszak, videoAdat } from '../skills/youtube-klip/scripts/lib/ellenorzes.mjs';
 
 Deno.test('youtubeHiba', () => {
   assert.match(youtubeHiba('ERROR: Sign in to confirm you’re not a bot'), /robotellenőrzés/);
@@ -89,6 +88,28 @@ Deno.test('yt-dlp: hibás futásnál a WARNING-sorok nem számítanak a besorol�
     assert.equal(cs.hivasok.length, 3);
   } finally {
     cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('gyorsítótár: más forrásfájl azonos munkamappában és időpontokkal nem kapja a régi szakaszt', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const keszit = (fajl, meret) => futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=${meret}:rate=25:duration=20`,
+    '-f', 'lavfi', '-i', 'sine=duration=20', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', fajl]);
+  // /a/interju.mp4 és /b/interju.mp4: a terv id-je mindkettőnél „interju”, tehát közös a munkamappa
+  Deno.mkdirSync(path.join(dir, 'a'));
+  Deno.mkdirSync(path.join(dir, 'b'));
+  const a = path.join(dir, 'a', 'interju.mp4'), b = path.join(dir, 'b', 'interju.mp4');
+  keszit(a, '640x360');
+  keszit(b, '320x180');
+  const m = path.join(dir, 'm');
+  try {
+    assert.equal(videoAdat(szakaszLetolt({ tipus: 'helyi', ertek: a, id: 'interju' }, 5, 12, m)).w, 640);
+    assert.equal(videoAdat(szakaszLetolt({ tipus: 'helyi', ertek: b, id: 'interju' }, 5, 12, m)).w, 320, 'a másik fájl szakaszát adta vissza');
+    // ugyanaz az útvonal, de a fájlt közben lecserélték
+    keszit(b, '480x270');
+    assert.equal(videoAdat(szakaszLetolt({ tipus: 'helyi', ertek: b, id: 'interju' }, 5, 12, m)).w, 480, 'a lecserélt fájl régi szakaszát adta vissza');
+  } finally {
     Deno.removeSync(dir, { recursive: true });
   }
 });
