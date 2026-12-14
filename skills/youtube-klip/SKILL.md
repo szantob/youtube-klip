@@ -47,7 +47,7 @@ fi
 ```
 
 - A videó hosszából dől el, hogy a „2:55” perc:mp vagy óra:perc. 3 órás felvételnél szinte biztosan 2 óra 55 perc; ha nem egyértelmű, kérdezz.
-- Ha nincs magyar felirat: mondd meg, és kérj pontos időpontot; felirat és fordulólista ilyenkor nincs.
+- Ha nincs magyar felirat (a `vtt-atirat.mjs` és a `fordulok.mjs` 2-es kóddal „Nem található” vagy „nincs egyetlen szó sem” hibát ír, és nem készül fájl): mondd meg, és kérj pontos időpontot; felirat és fordulólista ilyenkor nincs.
 
 ## 2. Keresés
 

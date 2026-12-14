@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { szavakBeolvas } from '../skills/youtube-klip/scripts/lib/szavak.mjs';
 import { fordulokKeszit, fordulokSzoveg } from '../skills/youtube-klip/scripts/lib/fordulok.mjs';
 
@@ -54,4 +56,49 @@ Deno.test('fordulók szövege: rövidítés hosszú fordulónál', () => {
   // hosszú (óránál hosszabb) fordulónál is egy oszlopban marad a szöveg
   const hosszu = fordulokSzoveg([{ kezd: 7200, veg: 7200 + 3700, szavak: ['a'], taps: false }, { kezd: 7300, veg: 7310, szavak: ['b'], taps: false }]).split('\n');
   assert.equal(hosszu[0].indexOf(' a'), hosszu[1].indexOf(' b'));
+});
+
+const CLI = fileURLToPath(new URL('../skills/youtube-klip/scripts/fordulok.mjs', import.meta.url));
+const cli = (...args) => {
+  const r = new Deno.Command(Deno.execPath(), { args: ['run', '--allow-read', '--allow-write', CLI, ...args], stdout: 'piped', stderr: 'piped' }).outputSync();
+  return { kod: r.code, ki: new TextDecoder().decode(r.stdout), hiba: new TextDecoder().decode(r.stderr) };
+};
+
+Deno.test('fordulok.mjs: nem létező fájlra magyar hiba, 2-es kód, nincs angol stack trace', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-ford-' });
+  try {
+    const r = cli(`${dir}/nincs.hu-orig.szavak.txt`);
+    assert.equal(r.kod, 2, r.hiba);
+    assert.match(r.hiba, /Nem található/);
+    assert.doesNotMatch(r.hiba, /NotFound/);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('fordulok.mjs: szó nélküli átiratra 2-es kód, és nem ír (üres) fordulólistát', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-ford-' });
+  try {
+    const be = `${dir}/felvetel.hu-orig.szavak.txt`;
+    Deno.writeTextFileSync(be, '\n');
+    const r = cli(be);
+    assert.equal(r.kod, 2, r.hiba);
+    assert.match(r.hiba, /nincs egyetlen szó sem/);
+    assert.ok(!existsSync(`${dir}/felvetel.hu-orig.fordulok.txt`), 'üres .fordulok.txt keletkezett');
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('fordulok.mjs: BOM-os átirat első szava sem vész el', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-ford-' });
+  try {
+    const be = `${dir}/felvetel.hu.szavak.txt`;
+    Deno.writeTextFileSync(be, '\uFEFF00:00:01.000  Első\n00:00:01.500  szó.\n');
+    const r = cli(be);
+    assert.equal(r.kod, 0, r.hiba);
+    assert.match(Deno.readTextFileSync(`${dir}/felvetel.hu.fordulok.txt`), /Első szó\./);
+  } finally {
+    Deno.removeSync(dir, { recursive: true });
+  }
 });

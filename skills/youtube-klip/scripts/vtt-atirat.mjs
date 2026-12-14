@@ -42,7 +42,13 @@ const decode = (s) =>
   });
 const clean = (s) => decode(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
 
-const text = readFileSync(vtt, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
+let text;
+try {
+  text = readFileSync(vtt, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+} catch {
+  console.error(`Nem található vagy nem olvasható: ${vtt}`);
+  process.exit(2);
+}
 const isAuto = text.includes('<c>');
 const sorok = [];
 const szavak = [];
@@ -76,6 +82,12 @@ for (const block of text.split('\n\n')) {
     const wt = norm(wm[1]);
     for (const w of clean(wm[2]).split(' ')) if (w) szavak.push(`${wt}  ${w}`);
   }
+}
+
+if (!szavak.length) {
+  // üres átiratot nem írunk: a fordulólista is üres lenne, és az 1. lépés késznek venné
+  console.error(`A feliratban nincs egyetlen szó sem (rossz fájl?): ${vtt}`);
+  process.exit(2);
 }
 
 const dir = path.dirname(vtt);
