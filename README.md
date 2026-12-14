@@ -1,6 +1,6 @@
 # youtube-klip – Claude Code skill
 
-YouTube-felvételből szabad szöveges kérésre kész videót vág: például egy felszólaló hozzászólását egy fórumból, borítóval, zárókeppel, égetett felirattal, névkiírással, fekvő, álló (Reels/Shorts) vagy négyzetes változatban, egyszerre akár több klipet. Claude letölti a feliratot, megkeresi a részt, megmutatja a vágópontokat és egy mintaképet, és jóváhagyás után összeállítja a klipeket. Minden klip −16 LUFS hangerőre kerül. **A szükséges programokat is Claude telepíti** az első használatkor.
+YouTube-felvételből szabad szöveges kérésre kész videót vág: például egy felszólaló hozzászólását egy fórumból, borítóval, záróképpel, égetett felirattal, névkiírással, fekvő, álló (Reels/Shorts) vagy négyzetes változatban, egyszerre akár több klipet. Claude letölti a feliratot, megkeresi a részt, megmutatja a vágópontokat és egy mintaképet, és jóváhagyás után összeállítja a klipeket. Minden klip −16 LUFS hangerőre kerül. **A szükséges programokat is Claude telepíti** az első használatkor.
 
 Működik macOS-en (elsődleges) és Windowson.
 

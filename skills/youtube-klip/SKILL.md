@@ -1,6 +1,6 @@
 ---
 name: youtube-klip
-description: Kész videó vágása YouTube-felvételből szabad szöveges kérésre – például egy felszólaló hozzászólása egy fórum- vagy ülésfelvételből, borítóval, zárókeppel, égetett felirattal, névkiírással, álló (9:16) vagy négyzetes változatban, egyszerre akár több klip. Akkor használd, ha a felhasználó YouTube-linket ad, és részletet, hozzászólást, beszédet, idézetet, „klipet”, Reelst vagy Shortsot kér belőle időpont, név vagy elhangzott mondat alapján. A szükséges programokat (yt-dlp, ffmpeg, deno) is ez a skill telepíti macOS-en és Windowson.
+description: Kész videó vágása YouTube-felvételből szabad szöveges kérésre – például egy felszólaló hozzászólása egy fórum- vagy ülésfelvételből, borítóval, záróképpel, égetett felirattal, névkiírással, álló (9:16) vagy négyzetes változatban, egyszerre akár több klip. Akkor használd, ha a felhasználó YouTube-linket ad, és részletet, hozzászólást, beszédet, idézetet, „klipet”, Reelst vagy Shortsot kér belőle időpont, név vagy elhangzott mondat alapján. A szükséges programokat (yt-dlp, ffmpeg, deno) is ez a skill telepíti macOS-en és Windowson.
 ---
 
 # youtube-klip
@@ -72,14 +72,14 @@ A `.szavak.txt`-ből:
 
 ## 4. Vágólista és előnézet
 
-Írd meg a vágólistát a `$D/vagolista.json` fájlba (Write eszközzel; az útvonalat a `echo "$D"` adja). Mezők:
+Írd meg a vágólistát a `$WORK/<ID>/vagolista.json` fájlba (Write eszközzel; a teljes útvonalat a `source "<SKILL>/scripts/env.sh"; echo "$WORK/<ID>"` adja). Mezők:
 
 | Mező | Jelentés |
 |---|---|
 | `forras` | a YouTube-link (vagy helyi videófájl útvonala) |
 | `profil` | opcionális profilazonosító (lásd Profilok): **minden** klipre érvényes, amelyiknek nincs saját `profil` mezője |
 | `klipek[].profil` | a klip saját profilja; `null` = ennek a klipnek nincs profilja |
-| `klipek[].nev` | fájlnév kiterjesztés nélkül, pl. `Kovacs_Anna`; tilos: `/ \ : * ? " < > |` |
+| `klipek[].nev` | fájlnév kiterjesztés nélkül, pl. `Kovacs_Anna`; tilos: `/ \ : * ? " < > \|` |
 | `klipek[].szakaszok` | `[{ "tol": "2:57:11.4", "ig": "2:58:12.0" }, …]` |
 | `klipek[].atmenet` | `vagas` (alap) vagy `attunes` (0,3 mp) |
 | `klipek[].borito` | `{ "kep": "…", "mod": "allokep" \| "rausztatva" \| "indexkep" \| "mindketto", "hossz": 3 }` |
@@ -89,6 +89,8 @@ A `.szavak.txt`-ből:
 | `klipek[].formatumok` | `[{ "arany": "16:9" }, { "arany": "9:16", "kozep": 0.42 }, { "arany": "1:1", "mod": "elmosott" }]` |
 
 - Hiányzó mező = az a kiegészítő nincs. A hangerő mindig −16 LUFS.
+- **Útvonalak** (`kep`, `forras`): abszolút útvonal `~` nélkül (macOS `/Users/…`, Windows `C:/Users/…`; Git Bash-ben a `cygpath -m "<útvonal>"` adja ezt az alakot, a `/c/…` alak nem jó), vagy a vágólista mappájához képest relatív. Profilban a `kep` a profil mappájához képest értendő.
+- **Helyi videófájl** forrásnál a munkamappa `$WORK/<fájlnév kiterjesztés nélkül>` (az ékezetes betű, a szóköz és más jelek helyén `_`), a vágólistát is ide írd. Automatikus felirat és fordulólista ilyenkor nincs (az 1. rész csak YouTube-ra való): a vágópontokat a felhasználó adja meg.
 - **Név:** a `nev` tartalmazzon a videóra jellemző elemet (dátum vagy helyszín, pl. `Kovacs_Anna_2026-12-forum`), mert a Kivagasok mappa minden videónak közös: egy másik videó azonos nevű klipjét a program nem írja felül, hanem 2-es kóddal megáll.
 - Profilnál a klip objektummezői (`borito`, `zaro`, `nevkiiras`) a profiléval összefésülődnek: amit a klip megad, az felülír, a többi a profilból jön (pl. `"nevkiiras": { "tol": 3 }` megtartja a profil titulusát); `null` kikapcsolja. A `felirat.javitasok` is összefésülődik (a klipé a profiléhoz adódik); `"felirat": true` a profil javításait használja. A `formatumok` lista egészben cserélődik: ha a profil két formátumából egyet módosítasz, mindkettőt írd ki.
 - **Borító és zárókép csak akkor**, ha a felhasználó kéri, vagy a profil tartalmazza. **Ne kérdezz rá, ne ajánld fel.** Ha csak „borítóval” a kérés: `allokep`, 3 mp. Ha a profilban van, de most nem kell: `"borito": null`.
