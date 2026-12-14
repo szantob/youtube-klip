@@ -254,3 +254,13 @@ Deno.test('feliratok: véletlen szósorozaton minden felirat (az utolsó kivéte
     }
   }
 });
+
+Deno.test('feliratok: az utolsó felirat a törzs végén véget ér, nem lóg rá az álló záróképre', () => {
+  const tv = idovonal(klip({ szakaszok: [{ tol: 0, ig: 10 }], borito: { mod: 'allokep', hossz: 2 }, zaro: { mod: 'allokep', hossz: 3 } }));
+  assert.equal(tv.utotag, 3);
+  const c = feliratok([{ t: 8, w: 'Köszönöm' }, { t: 9.9, w: 'szépen.' }], tv, '16:9');
+  assert.ok(c.length >= 1);
+  const utolso = c[c.length - 1];
+  assert.ok(utolso.veg <= tv.elotag + tv.torzs + 1e-9, `${utolso.veg} > ${tv.elotag + tv.torzs}`);
+  assert.ok(utolso.veg > utolso.kezd);
+});

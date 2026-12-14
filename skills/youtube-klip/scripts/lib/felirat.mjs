@@ -129,8 +129,10 @@ export function feliratok(szavak, tv, arany) {
   // következő felirat kezdete megelőzheti, elérheti vagy alig követheti az előzőét. Nincs fordított, eldobott,
   // villanásnyi vagy egymásra lógó felirat; a tolás blokkonként legfeljebb FELIRAT_MIN, és az első olyan
   // blokknál elfogy, amelyik a következő kezdete előtt több mint FELIRAT_MIN-nel indul.
-  // Egy felirat legfeljebb MAX_FELIRAT_HOSSZ + 0,3 mp (az utolsó szó utáni ráhagyás). A felirat sosem lóg túl a
-  // klip végén (ez az egyetlen eset, amikor FELIRAT_MIN-nél rövidebb lehet).
+  // Egy felirat legfeljebb MAX_FELIRAT_HOSSZ + 0,3 mp (az utolsó szó utáni ráhagyás). A felirat a klip törzsének
+  // végén véget ér, az álló zárókép (és a klip vége) felirat nélküli, mint a névkiírásnál; ez az egyetlen eset,
+  // amikor FELIRAT_MIN-nél rövidebb lehet. A szavak a szakaszokból jönnek, így egy kezdet csak tolás miatt érheti
+  // el a törzs végét; az ilyen, nulla hosszú felirat kimarad.
   const ki = [];
   let elozoVeg = -Infinity;
   vont.forEach((b, i) => {
@@ -138,7 +140,7 @@ export function feliratok(szavak, tv, arany) {
     let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
     const kov = vont[i + 1];
     if (kov) veg = Math.min(veg, Math.max(kov[0].kezd, kezd + FELIRAT_MIN));
-    veg = Math.min(veg, tv.teljes);
+    veg = Math.min(veg, tv.elotag + tv.torzs);
     elozoVeg = veg;
     const sorok = sorokra(b.map((x) => x.w), max);
     if (veg > kezd && sorok.length) ki.push({ kezd, veg, sorok });
