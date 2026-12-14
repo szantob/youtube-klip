@@ -17,6 +17,10 @@ const SZAKASZ_FORMATUM = ['-f', 'bv*+ba/b', '-S', 'res:1080,vcodec:h264,proto:m3
 // A teljes letöltésnél az összefűzés hosszan néma lehet, ezért ott bővebb a keret.
 const csendMp = (alap) => Number(process.env.YK_CSEND_MP) > 0 ? Number(process.env.YK_CSEND_MP) : alap;
 const SZAKASZ_CSEND = 120, TELJES_CSEND = 600;
+// Teljes időkorlát (a csendfigyelőn felül, végső biztosíték): szakasznál legalább 10 perc, hosszú szakasznál
+// a hossz 20-szorosa; a teljes letöltésnél 4 óra.
+const szakaszMaxMp = (hossz) => Math.max(600, Math.ceil(20 * hossz));
+const TELJES_MAX = 4 * 3600;
 const utolsoSorok = (s, n = 3) => s.trim().split('\n').slice(-n).join(' | ');
 
 // A külső programokat ezen át indítja; a tesztek a yt-dlp helyére csonkot tehetnek.
@@ -58,12 +62,16 @@ function helyiVagas(forrasFajl, tol, ig, cel) {
 }
 
 function ytSzakasz(url, tol, ig, cel, naplo) {
-  const mp = csendMp(SZAKASZ_CSEND);
+  const mp = csendMp(SZAKASZ_CSEND), maxMp = szakaszMaxMp(ig - tol);
   const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...SZAKASZ_FORMATUM,
     '--download-sections', `*${formatIdo(tol)}-${formatIdo(ig)}`, '--force-keyframes-at-cuts', '--force-overwrites',
-    '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url], { csendMp: mp });
+    '--downloader-args', RECONNECT, '-P', path.dirname(cel), '-o', `${path.basename(cel, '.mp4')}.%(ext)s`, url], { csendMp: mp, maxMp });
   if (r.csend) {
     naplo(`A yt-dlp ${mp} mp óta nem adott jelet (a letöltés elakadt); leállítottam.`);
+    return false;
+  }
+  if (r.tullepes) {
+    naplo(`A yt-dlp ${maxMp} mp alatt nem végzett a szakasszal (a letöltés elakadt); leállítottam.`);
     return false;
   }
   const yh = ytHiba(r);
@@ -75,8 +83,9 @@ function ytTeljes(url, munkaDir) {
   const cel = path.join(munkaDir, 'teljes.mp4');
   if (existsSync(cel)) return cel;
   const mp = csendMp(TELJES_CSEND);
-  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url], { csendMp: mp });
+  const r = folyamat.futtat('yt-dlp', ['--no-playlist', '--newline', ...FORMATUM, '-P', munkaDir, '-o', 'teljes.%(ext)s', url], { csendMp: mp, maxMp: TELJES_MAX });
   if (r.csend) throw new Error(`A teljes letöltés elakadt: a yt-dlp ${mp} mp óta nem adott jelet, leállítottam. Próbáld újra később.`);
+  if (r.tullepes) throw new Error(`A teljes letöltés elakadt: a yt-dlp ${TELJES_MAX / 3600} óra alatt sem végzett, leállítottam. Próbáld újra később.`);
   const yh = ytHiba(r);
   if (yh) throw new Error(yh);
   if (r.kod !== 0 || !existsSync(cel)) throw new Error(`A teljes letöltés sikertelen: ${utolsoSorok(r.hiba)}`);

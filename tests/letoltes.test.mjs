@@ -34,7 +34,7 @@ Deno.test('helyi forrás: vágás és gyorsítótár', () => {
 
 // yt-dlp helyett csonk: a hívásokat rögzíti, a megadott kilépési kóddal és stderr-rel tér vissza,
 // és ha kap mintafájlt, azt „letölti” a -P/-o szerinti helyre. Más programot a valódi futtat indít.
-function ytCsonk(kod, hiba, minta = null, csend = false) {
+function ytCsonk(kod, hiba, minta = null, csend = false, tullepes = false) {
   const hivasok = [], opciok = [];
   const eredeti = folyamat.futtat;
   folyamat.futtat = (cmd, args, opts) => {
@@ -45,7 +45,7 @@ function ytCsonk(kod, hiba, minta = null, csend = false) {
       const dir = args[args.indexOf('-P') + 1], nev = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
       copyFileSync(minta, path.join(dir, nev));
     }
-    return { kod, ki: '', hiba, csend };
+    return { kod, ki: '', hiba, csend, tullepes };
   };
   return { hivasok, opciok, vissza: () => { folyamat.futtat = eredeti; } };
 }
@@ -131,6 +131,9 @@ Deno.test('yt-dlp: a szakaszletöltés HLS-t (m3u8) részesít előnyben, h264/a
     assert.equal(szakasz[szakasz.indexOf('-f') + 1], 'bv*+ba/b');
     for (const o of cs.opciok) assert.ok(o.csendMp > 0, 'minden yt-dlp-hívásnak csendfigyelő kell');
     assert.ok(cs.opciok[0].csendMp <= 300);
+    // teljes időkorlát is kell (a haladás nélküli ffmpeg-állássor ellen is), legalább 600 mp, hosszú szakasznál 20× a hossz
+    for (const o of cs.opciok) assert.ok(o.maxMp >= 600, 'minden yt-dlp-hívásnak teljes időkorlát kell');
+    assert.equal(cs.opciok[0].maxMp, 600);
   } finally {
     cs.vissza();
     Deno.removeSync(dir, { recursive: true });
@@ -145,6 +148,32 @@ Deno.test('yt-dlp: a csendfigyelő leállította a szakaszletöltést → újrap
     assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s)), /teljes letöltés/);
     assert.equal(cs.hivasok.length, 3);
     assert.ok(naplo.some((s) => /nem adott jelet/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: hosszú szakasznál az időkorlát a szakaszhossz 20-szorosa', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(1, 'ERROR: [download] Got error: timed out\n');
+  try {
+    assert.throws(() => szakaszLetolt(YT, 100, 160, path.join(dir, 'm')));
+    assert.equal(cs.opciok[0].maxMp, 1200);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: az időkorlát leállította a szakaszletöltést → újrapróba, majd tartalék út, magyar napló', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const cs = ytCsonk(124, 'A program 600 mp alatt nem végzett; leállítottam.\n', null, false, true);
+  const naplo = [];
+  try {
+    assert.throws(() => szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s)), /teljes letöltés/);
+    assert.equal(cs.hivasok.length, 3);
+    assert.ok(naplo.some((s) => /nem végzett/.test(s)), naplo.join('\n'));
   } finally {
     cs.vissza();
     Deno.removeSync(dir, { recursive: true });
