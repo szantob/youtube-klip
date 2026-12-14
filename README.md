@@ -78,7 +78,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.claude\sk
 | `--ellenoriz` / `-Ellenoriz` | csak kiírja, mi van meg |
 | `--frissit` / `-Frissit` | a yt-dlp-t is frissíti (ha a YouTube változik, ez kell) |
 
-- **macOS:** ha a Homebrew fent van, `brew install yt-dlp ffmpeg deno`. Ha nincs, a programok a `~/.youtube-klip/bin` mappába kerülnek, közvetlenül a kiadóktól (yt-dlp és deno: GitHub, ffmpeg/ffprobe: ffmpeg.martin-riedl.de). A Homebrew-t szándékosan nem telepíti, mert az rendszergazdai jelszót kér.
+- **macOS:** az ffmpeg/ffprobe (ffmpeg.martin-riedl.de) és a deno (GitHub) mindig a `~/.youtube-klip/bin` mappába kerül, közvetlenül a kiadóktól; a Homebrew ffmpeg-jében nincs libass, így feliratot sem tud égetni. A yt-dlp Homebrew-val jön, ha az fent van (Apple Silicon, macOS 15+), különben szintén a GitHubról. A Homebrew-t szándékosan nem telepíti, mert az rendszergazdai jelszót kér.
 - **Windows:** winget-csomagok: `yt-dlp.yt-dlp`, `Gyan.FFmpeg`, `DenoLand.Deno`. Rendszergazdai jog nem kell.
 
 ## Felépítés
