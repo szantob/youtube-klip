@@ -289,3 +289,67 @@ Deno.test('helyi forrás: a forrás vége utáni szakasznál a forrás végére 
     Deno.removeSync(dir, { recursive: true });
   }
 });
+
+// Hívásonkénti forgatókönyvű yt-dlp-csonk: az n-edik hívás a lepesek[n] szerint tér vissza ({ kod, hiba, fajl }),
+// és ha van fajl, azt a -P/-o szerinti helyre másolja (teljes letöltésnél teljes.mp4, szakasznál <név>.mp4).
+// A forgatókönyvön túli hívás hiba.
+function ytForgatokonyv(lepesek) {
+  const hivasok = [];
+  const eredeti = folyamat.futtat;
+  folyamat.futtat = (cmd, args, opts) => {
+    if (cmd !== 'yt-dlp') return eredeti(cmd, args, opts);
+    hivasok.push(args);
+    const l = lepesek[hivasok.length - 1];
+    if (!l) throw new Error(`váratlan yt-dlp-hívás (${hivasok.length}.): ${args.join(' ')}`);
+    if (l.fajl) {
+      const dir = args[args.indexOf('-P') + 1], nev = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4');
+      copyFileSync(l.fajl, path.join(dir, nev));
+    }
+    return { kod: l.kod ?? 0, ki: '', hiba: l.hiba ?? '' };
+  };
+  return { hivasok, vissza: () => { folyamat.futtat = eredeti; } };
+}
+const mintaKeszit = (fajl, mp) => futtat('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=320x180:rate=25:duration=${mp}`,
+  '-f', 'lavfi', '-i', `sine=duration=${mp}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', fajl]);
+const hosszKozel = (f, mp) => {
+  const h = savHosszak(f);
+  assert.ok(Math.abs(h.video - mp) < 0.2 && Math.abs(h.audio - mp) < 0.2, JSON.stringify(h));
+};
+
+Deno.test('yt-dlp: csonka első szakasz, jó második → újrapróbával kész', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const csonka = path.join(dir, 'csonka.mp4'), minta7 = path.join(dir, 'minta7.mp4');
+  writeFileSync(csonka, 'csonka');
+  mintaKeszit(minta7, 7);
+  const cs = ytForgatokonyv([{ fajl: csonka }, { fajl: minta7 }]);
+  try {
+    const f = szakaszLetolt(YT, 5, 12, path.join(dir, 'm'));
+    assert.equal(cs.hivasok.length, 2);
+    assert.equal(f, szakaszFajl(path.join(dir, 'm'), 5, 12));
+    hosszKozel(f, 7);
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
+
+Deno.test('yt-dlp: két csonka szakasz → tartalék út: teljes letöltés és helyi vágás', () => {
+  const dir = Deno.makeTempDirSync({ prefix: 'yk-let-' });
+  const csonka = path.join(dir, 'csonka.mp4'), minta30 = path.join(dir, 'minta30.mp4');
+  writeFileSync(csonka, 'csonka');
+  mintaKeszit(minta30, 30);
+  const cs = ytForgatokonyv([{ fajl: csonka }, { fajl: csonka }, { fajl: minta30 }]);
+  const naplo = [];
+  try {
+    const f = szakaszLetolt(YT, 5, 12, path.join(dir, 'm'), (s) => naplo.push(s));
+    assert.equal(cs.hivasok.length, 3);
+    const harmadik = cs.hivasok[2];
+    assert.ok(!harmadik.includes('--download-sections'), harmadik.join(' '));
+    assert.equal(harmadik[harmadik.indexOf('-o') + 1], 'teljes.%(ext)s');
+    hosszKozel(f, 7);
+    assert.ok(naplo.some((s) => /tartalék út/.test(s)), naplo.join('\n'));
+  } finally {
+    cs.vissza();
+    Deno.removeSync(dir, { recursive: true });
+  }
+});
