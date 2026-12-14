@@ -85,16 +85,22 @@ export function feliratok(szavak, tv, arany) {
   if (akt) blokkok.push(akt);
 
   // Áttűnésnél a következő szakasz 0,3 mp-cel korábban indul, mint ahogy az előző véget ér, így a következő
-  // felirat kezdete megelőzheti az előzőét. A felirat ezért legalább FELIRAT_MIN ideig látszik, a következő
-  // pedig legkorábban az előző végén kezdődik: nincs fordított (eldobott) vagy egymásra lógó felirat.
+  // felirat kezdete megelőzheti (vagy elérheti) az előzőét. Csak ilyenkor tolunk: az előző legalább FELIRAT_MIN
+  // ideig látszik, a következő az előző végén kezdődik (nincs fordított, eldobott vagy egymásra lógó felirat).
+  // Sorrendben jövő blokkoknál a régi szabály marad: a felirat legkésőbb a következő kezdetéig tart, így sok
+  // gyors, rövid mondat sem csúsztatja el a későbbieket. A felirat sosem lóg túl a klip végén.
+  const ki = [];
   let elozoVeg = -Infinity;
-  return blokkok.map((b, i) => {
+  blokkok.forEach((b, i) => {
     const kezd = Math.max(b[0].kezd, elozoVeg);
     let veg = Math.max(b[b.length - 1].veg + 0.3, kezd + 0.8);
-    if (blokkok[i + 1]) veg = Math.min(veg, Math.max(blokkok[i + 1][0].kezd, kezd + FELIRAT_MIN));
+    const kov = blokkok[i + 1];
+    if (kov) veg = kov[0].kezd > kezd ? Math.min(veg, kov[0].kezd) : Math.min(veg, kezd + FELIRAT_MIN);
+    veg = Math.min(veg, tv.teljes);
     elozoVeg = veg;
-    return { kezd, veg, sorok: sorokra(b.map((x) => x.w), max) };
+    if (veg > kezd) ki.push({ kezd, veg, sorok: sorokra(b.map((x) => x.w), max) });
   });
+  return ki;
 }
 
 const tiszta = (s) => s.replace(/[{}\\]/g, '');
