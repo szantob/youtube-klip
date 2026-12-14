@@ -178,6 +178,7 @@ Deno.test('integráció', async (t) => {
       assert.doesNotMatch(szoveg, /szo21/);
       assert.ok(!el.includes('egyszeru.felirat.txt'), 'felirat nélküli klipnek nem kell szövegfájl');
       assert.ok(r.stdout.includes(`Felirat szövege: ${szf}`), r.stdout);
+      assert.deepEqual(readdirSync(MUNKA).filter((n) => n.endsWith('.ass')), [], 'a feliratfájlok nem maradhatnak a munkamappában');
       szakaszIdo = statSync(SZAKASZ).mtimeMs;
     });
 
@@ -202,6 +203,7 @@ Deno.test('integráció', async (t) => {
       }
       assert.ok(probe(path.join(OUT, 'indexkepes.mp4')).some((x) => x.disposition?.attached_pic === 1), 'nincs beágyazott előnézeti kép');
       assert.match(r.stdout, /OK\s+.*osszetett_9x16\.mp4/);
+      assert.deepEqual(readdirSync(MUNKA).filter((n) => n.endsWith('.ass')), [], 'a feliratfájlok nem maradhatnak a munkamappában');
       const kiadott = JSON.parse(readFileSync(path.join(MUNKA, 'kesz', 'kiadott.json'), 'utf8'));
       assert.deepEqual([...kiadott].sort(), Object.keys(vart).sort());
     });

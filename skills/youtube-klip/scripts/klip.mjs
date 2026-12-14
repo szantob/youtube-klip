@@ -7,7 +7,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { tervKeszit } from './lib/vagolista.mjs';
 import { idovonal } from './lib/idovonal.mjs';
 import { szakaszLetolt } from './lib/letoltes.mjs';
@@ -198,11 +198,13 @@ terv.klipek.forEach((klip, ki) => {
   for (const f0 of klip.formatumok) {
     const formatum = kimenetMeret(f0, forras);
     const jel = formatum.utotag || '_16x9';
+    let assFajl = null;
     try {
       const cuek = klip.felirat ? feliratok(javit(atirat(), klip.felirat.javitasok), tv, formatum.arany) : [];
-      let assFajl = null;
       if (klip.felirat || klip.nevkiiras) {
-        assFajl = `felirat-${ki}${jel}.ass`;
+        // a munkamappa közös (pl. háttérben futó render mellett egy előnézet): a folyamat azonosítója a névben,
+        // hogy ne írják felül egymás feliratfájlját; a klipnév szándékosan nem kerül bele (ass= escape nélkül)
+        assFajl = `felirat-${process.pid}-${ki}${jel}.ass`;
         writeFileSync(path.join(munkaDir, assFajl), assKeszit({ cuek, nevkiiras: klip.nevkiiras, tv, formatum, betu: alapBetu() }), 'utf8');
       }
       const kozos = { klip, formatum, forras, fps: forras.fps, bemenetek, assFajl };
@@ -224,6 +226,8 @@ terv.klipek.forEach((klip, ki) => {
       jelentes.push({ fajl, ...e });
     } catch (err) {
       jelentes.push({ fajl: elonezet ? `${klip.nev}${jel} (előnézet)` : fajlnev(formatum), ok: false, hibak: [err.message], adatok: {} });
+    } finally {
+      if (assFajl) rmSync(path.join(munkaDir, assFajl), { force: true });
     }
   }
 });
