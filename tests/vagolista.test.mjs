@@ -109,3 +109,30 @@ Deno.test('profil: alapértékek, a klip felülírja, null kikapcsol', () => {
   assert.equal(k2.borito, null);
   assert.equal(k2.formatumok[0].arany, '16:9');
 });
+
+Deno.test('kimeneti fájlnév-ütközés (kis- és nagybetűtől függetlenül)', () => {
+  const sz = [{ tol: 0, ig: 1 }];
+  const ket = (k1, k2) => ({ forras: URL1, klipek: [{ szakaszok: sz, ...k1 }, { szakaszok: sz, ...k2 }] });
+  hibaval(ket({ nev: 'Interju' }, { nev: 'interju' }), '2. klip: ez a kimeneti fájlnév már foglalt: interju.mp4');
+  hibaval(ket({ nev: 'a', formatumok: [{ arany: '9:16' }] }, { nev: 'a_9x16' }), 'ez a kimeneti fájlnév már foglalt: a_9x16.mp4');
+  hibaval(ket({ nev: 'a', formatumok: [{ arany: '1:1' }] }, { nev: 'A_1X1' }), 'ez a kimeneti fájlnév már foglalt: A_1X1.mp4');
+  hibaval(ket({ nev: 'a_1x1' }, { nev: 'a', formatumok: [{ arany: '16:9' }, { arany: '1:1' }] }), 'ez a kimeneti fájlnév már foglalt: a_1x1.mp4');
+  // pontos névegyezésnél csak a régi hibaüzenet jön, nem kettő
+  const { hibak } = tervKeszit(ket({ nev: 'x' }, { nev: 'x' }), opt);
+  assert.deepEqual(hibak, ['2. klip: ez a név már szerepel: x']);
+});
+
+Deno.test('különböző kimeneti fájlnevek nem ütköznek', () => {
+  const sz = [{ tol: 0, ig: 1 }];
+  const { terv, hibak } = tervKeszit({
+    forras: URL1,
+    klipek: [
+      { nev: 'a', szakaszok: sz, formatumok: [{ arany: '16:9' }, { arany: '9:16' }, { arany: '1:1' }] },
+      { nev: 'b', szakaszok: sz, formatumok: [{ arany: '9:16' }] },
+      { nev: 'a_16x9', szakaszok: sz },
+      { nev: 'a_9x16', szakaszok: sz, formatumok: [{ arany: '9:16' }] },
+    ],
+  }, opt);
+  assert.deepEqual(hibak, []);
+  assert.equal(terv.klipek.length, 4);
+});

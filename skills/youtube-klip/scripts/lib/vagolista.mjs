@@ -50,6 +50,8 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     return { terv: null, hibak };
   }
   const nevek = new Set();
+  // kimeneti fájlnév (kisbetűsítve) → az eredeti alak; NTFS-en és alapértelmezett APFS-en a kis-/nagybetű nem számít
+  const fajlnevek = new Map();
   const klipek = vl.klipek.map((k, ki) => klipTerv(k, `${ki + 1}. klip`));
   return { terv: hibak.length ? null : { forras, klipek }, hibak };
 
@@ -66,10 +68,14 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
       return null;
     }
     const nev = k.nev;
+    let nevRendben = false;
     if (typeof nev !== 'string' || !nev.trim()) hiba(hely, 'hiányzik a nev');
     else if (TILTOTT.test(nev)) hiba(hely, `a névben nem lehet / \\ : * ? " < > | karakter: ${nev}`);
     else if (nevek.has(nev)) hiba(hely, `ez a név már szerepel: ${nev}`);
-    else nevek.add(nev);
+    else {
+      nevek.add(nev);
+      nevRendben = true;
+    }
 
     const atmenet = k.atmenet ?? 'vagas';
     if (!['vagas', 'attunes'].includes(atmenet)) hiba(hely, `ismeretlen atmenet: ${atmenet} (vagas | attunes)`);
@@ -91,16 +97,21 @@ export function tervKeszit(vl, { vagolistaDir, profil = null, profilDir = null, 
     const atfedes = atmenet === 'attunes' ? ATTUNES : 0;
     const torzs = szakaszok.reduce((a, s) => a + s.ig - s.tol, 0) - Math.max(0, szakaszok.length - 1) * atfedes;
 
-    return {
-      nev,
-      atmenet,
-      szakaszok,
-      borito: kepBeallitas(mezo(k, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs),
-      zaro: kepBeallitas(mezo(k, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs),
-      nevkiiras: nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`),
-      felirat: feliratBeallitas(mezo(k, 'felirat'), `${hely}, felirat`),
-      formatumok: formatumBeallitas(mezo(k, 'formatumok'), `${hely}, formatumok`),
-    };
+    const borito = kepBeallitas(mezo(k, 'borito'), `${hely}, borito`, BORITO_MODOK, torzs);
+    const zaro = kepBeallitas(mezo(k, 'zaro'), `${hely}, zaro`, ZARO_MODOK, torzs);
+    const nevkiiras = nevBeallitas(mezo(k, 'nevkiiras'), `${hely}, nevkiiras`);
+    const felirat = feliratBeallitas(mezo(k, 'felirat'), `${hely}, felirat`);
+    const formatumok = formatumBeallitas(mezo(k, 'formatumok'), `${hely}, formatumok`);
+    if (nevRendben) {
+      for (const f of formatumok) {
+        const fajlnev = `${nev}${f.utotag}.mp4`;
+        const kulcs = fajlnev.toLowerCase();
+        if (fajlnevek.has(kulcs)) hiba(hely, `ez a kimeneti fájlnév már foglalt: ${fajlnev} (ütközik: ${fajlnevek.get(kulcs)})`);
+        else fajlnevek.set(kulcs, fajlnev);
+      }
+    }
+
+    return { nev, atmenet, szakaszok, borito, zaro, nevkiiras, felirat, formatumok };
   }
 
   function kepBeallitas({ ertek, dir }, hely, modok, torzs) {
