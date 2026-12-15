@@ -124,7 +124,8 @@ function ytTeljes(url, munkaDir) {
 // A szakaszfájl neve csak a tol/ig-ből áll, a munkamappa pedig a terv id-jéből (helyi forrásnál a fájlnévből),
 // így két azonos nevű helyi fájl, vagy a helyben lecserélt fájl, ugyanazt a mappát kapja. Ezért a szakaszok/
 // mellé feljegyezzük a forrás azonosítóját; ha más helyi forrás jön, a régi szakaszokat (és a teljes letöltést) töröljük.
-function forrasAzonosito(forras) {
+// A kesz/kiadott.json is ezt jegyzi fel (lásd kiadas.mjs).
+export function forrasAzonosito(forras) {
   if (forras.tipus !== 'helyi') return { tipus: forras.tipus, id: forras.id ?? forras.ertek };
   try {
     const st = statSync(forras.ertek);

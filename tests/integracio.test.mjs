@@ -219,21 +219,49 @@ Deno.test('integráció', async (t) => {
       assert.match(r.stdout, /OK\s+.*osszetett_9x16\.mp4/);
       assert.deepEqual(readdirSync(MUNKA).filter((n) => n.endsWith('.ass')), [], 'a feliratfájlok nem maradhatnak a munkamappában');
       const kiadott = JSON.parse(readFileSync(path.join(MUNKA, 'kesz', 'kiadott.json'), 'utf8'));
-      assert.deepEqual([...kiadott].sort(), Object.keys(vart).sort());
+      assert.equal(kiadott.forras.ertek, path.join(tmp, 'forras.mp4'));
+      assert.deepEqual(kiadott.fajlok.map((f) => f.nev).sort(), Object.keys(vart).sort());
+      for (const f of kiadott.fajlok) assert.equal(f.meret, statSync(path.join(OUT, f.nev)).size, f.nev);
     });
 
     await t.step('formátumonkénti hiba: a régi klip nem írható felül, a többi formátum elkészül', () => {
       // a 16:9-es fájl helyén nem üres mappa (mintha nyitva lenne egy lejátszóban); ezt a videó adta ki korábban
-      const kf = path.join(MUNKA, 'kesz', 'kiadott.json');
-      writeFileSync(kf, JSON.stringify([...JSON.parse(readFileSync(kf, 'utf8')), 'zarolt.mp4']));
       mkdirSync(path.join(OUT, 'zarolt.mp4'));
       writeFileSync(path.join(OUT, 'zarolt.mp4', 'benne.txt'), 'x');
+      const kf = path.join(MUNKA, 'kesz', 'kiadott.json');
+      const j = JSON.parse(readFileSync(kf, 'utf8'));
+      const st = statSync(path.join(OUT, 'zarolt.mp4'));
+      j.fajlok.push({ nev: 'zarolt.mp4', meret: st.size, mtimeMs: st.mtimeMs });
+      writeFileSync(kf, JSON.stringify(j));
       const r = klip(rovid('zarolt', {}, { nev: 'zarolt', szakaszok: [{ tol: 0, ig: 3 }], formatumok: [{ arany: '16:9' }, { arany: '9:16' }] }));
       assert.equal(r.status, 1, r.stdout + r.stderr);
       assert.match(r.stdout, /HIBA  zarolt\.mp4\n\s+A régi .*zarolt\.mp4 nem írható felül/);
       assert.match(r.stdout, /OK\s+.*zarolt_9x16\.mp4/);
       assert.ok(existsSync(path.join(OUT, 'zarolt_9x16.mp4')));
       assert.ok(existsSync(path.join(MUNKA, 'kesz', 'zarolt.mp4')), 'az új, ellenőrzött 16:9-es változat a kesz/-ben marad');
+    });
+
+    await t.step('más helyi felvétel azonos fájlnévvel (ugyanaz a munkamappa): a kész klipet nem írja felül', () => {
+      // a kamerák fájlneve (C0001, GX010001) kártyánként ismétlődik: a munkamappa közös, a kiadott.json nem lehet az övé
+      const masik = path.join(tmp, 'masik');
+      mkdirSync(masik);
+      copyFileSync(path.join(tmp, 'forras.mp4'), path.join(masik, 'forras.mp4'));
+      const f = path.join(masik, 'vagolista.json');
+      writeFileSync(f, JSON.stringify({ forras: 'forras.mp4', klipek: [{ nev: 'egyszeru', szakaszok: [{ tol: 0, ig: 2 }] }] }));
+      const kesz = path.join(OUT, 'egyszeru.mp4');
+      const elotte = statSync(kesz);
+      for (const extra of [['--elonezet'], []]) {
+        const r = klip(f, ...extra);
+        assert.equal(r.status, 2, r.stdout + r.stderr);
+        assert.match(r.stderr, /Már van ilyen nevű kész klip/);
+        assert.match(r.stderr, /egyszeru\.mp4/);
+      }
+      const utana = statSync(kesz);
+      assert.equal(utana.size, elotte.size);
+      assert.equal(utana.mtimeMs, elotte.mtimeMs);
+      // az eredeti forrás a saját klipjét továbbra is újrakészítheti
+      const r = klip(rovid('sajat', {}, { nev: 'egyszeru', szakaszok: [{ tol: 0, ig: 2 }] }), '--elonezet');
+      assert.equal(r.status, 0, r.stdout + r.stderr);
     });
 
     await t.step('gyorsítótár: az előnézetben letöltött szakaszt nem vágja újra', () => {

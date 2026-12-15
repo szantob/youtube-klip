@@ -186,7 +186,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A YouTube robotellenőrzést kér” | várj pár percet, és próbáld újra; ha marad, lásd lent: **Böngészősütik** |
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
-| „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való” (kilépési kód 2) | egy másik videóból már készült ilyen nevű klip: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
+| „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való (vagy azóta lecserélték)” (kilépési kód 2) | egy másik videóból (vagy egy azonos fájlnevű másik helyi felvételből) már készült ilyen nevű klip, vagy a régi klipet azóta lecserélték: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
 | „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra; az új, ellenőrzött változat addig az üzenetben jelzett helyen van (a klip többi formátuma ettől még elkészült) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |

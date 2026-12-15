@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { athelyez, kiadottHozzaad, kiadottOlvas, utkozesek } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
 
 function temp(fn) {
@@ -12,27 +12,75 @@ function temp(fn) {
   }
 }
 
+const YT = { tipus: 'youtube', id: 'abc' };
+
 Deno.test('utkozesek: más videó azonos nevű klipje az OUT-ban', () => temp((dir) => {
   const out = path.join(dir, 'out');
   mkdirSync(out);
   writeFileSync(path.join(out, 'Anna.mp4'), 'régi');
-  assert.deepEqual(utkozesek(out, ['anna.mp4', 'bela.mp4'], new Set()), ['anna.mp4']);
-  assert.deepEqual(utkozesek(out, ['anna.mp4'], new Set(['anna.mp4'])), []);
-  assert.deepEqual(utkozesek(path.join(dir, 'nincs'), ['anna.mp4'], new Set()), []);
+  assert.deepEqual(utkozesek(out, ['anna.mp4', 'bela.mp4'], new Map()), ['anna.mp4']);
+  assert.deepEqual(utkozesek(path.join(dir, 'nincs'), ['anna.mp4'], new Map()), []);
   // macOS: NFD alakú fájlnév az OUT-ban, NFC alakú klipnév
-  writeFileSync(path.join(out, 'interjú.mp4'), 'régi');
-  assert.deepEqual(utkozesek(out, ['Interjú.mp4'], new Set()), ['Interjú.mp4']);
+  writeFileSync(path.join(out, 'interju\u0301.mp4'), 'régi');
+  assert.deepEqual(utkozesek(out, ['Interjú.mp4'], new Map()), ['Interjú.mp4']);
 }));
 
-Deno.test('kiadott.json: olvasás, hozzáadás, hibás fájl', () => temp((dir) => {
-  assert.equal(kiadottOlvas(dir).size, 0);
-  kiadottHozzaad(dir, 'Anna.mp4');
-  kiadottHozzaad(dir, 'anna.mp4');
-  kiadottHozzaad(dir, 'Béla_9x16.mp4');
-  assert.deepEqual([...kiadottOlvas(dir)], ['anna.mp4', 'béla_9x16.mp4']);
-  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'kesz', 'kiadott.json'), 'utf8')), ['Anna.mp4', 'Béla_9x16.mp4']);
+Deno.test('utkozesek: a saját kiadott fájl csak addig saját, amíg ugyanaz a fájl (méret, módosítás ideje)', () => temp((dir) => {
+  const out = path.join(dir, 'out');
+  mkdirSync(out);
+  const anna = path.join(out, 'Anna.mp4');
+  writeFileSync(anna, 'ez a videó adta ki');
+  kiadottHozzaad(dir, YT, anna);
+  assert.deepEqual(utkozesek(out, ['anna.mp4'], kiadottOlvas(dir, YT)), []);
+  // a felhasználó törölte, egy másik videó kiadta ugyanezen a néven: már nem a miénk
+  rmSync(anna);
+  writeFileSync(anna, 'egy másik videó klipje, más hosszal');
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), ['Anna.mp4']);
+  // azonos méret, más módosítási idő
+  writeFileSync(anna, 'ez a videó adta ki');
+  utimesSync(anna, new Date(2020, 0, 1), new Date(2020, 0, 1));
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), ['Anna.mp4']);
+  // az újrakiadás frissíti a feljegyzést
+  kiadottHozzaad(dir, YT, anna);
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), []);
+}));
+
+Deno.test('kiadott.json: más forrás (azonos nevű helyi fájl) feljegyzése nem számít sajátnak', () => temp((dir) => {
+  const out = path.join(dir, 'out');
+  mkdirSync(out);
+  const anna = path.join(out, 'Anna.mp4');
+  writeFileSync(anna, 'első esemény');
+  const a = { tipus: 'helyi', ertek: '/a/C0001.mp4', meret: 10, modositva: 1 };
+  const b = { tipus: 'helyi', ertek: '/b/C0001.mp4', meret: 10, modositva: 1 };
+  kiadottHozzaad(dir, a, anna);
+  assert.equal(kiadottOlvas(dir, a).size, 1);
+  assert.equal(kiadottOlvas(dir, b).size, 0);
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, b)), ['Anna.mp4']);
+  // a másik forrás kiadása a régi forrás feljegyzéseit nem viszi tovább
+  const bela = path.join(out, 'Bela.mp4');
+  writeFileSync(bela, 'második esemény');
+  kiadottHozzaad(dir, b, bela);
+  assert.deepEqual([...kiadottOlvas(dir, b).keys()], ['bela.mp4']);
+  assert.equal(kiadottOlvas(dir, a).size, 0);
+}));
+
+Deno.test('kiadott.json: olvasás, hozzáadás, hibás és régi formátumú fájl', () => temp((dir) => {
+  assert.equal(kiadottOlvas(dir, YT).size, 0);
+  const out = path.join(dir, 'out');
+  mkdirSync(out);
+  for (const n of ['Anna.mp4', 'Béla_9x16.mp4']) writeFileSync(path.join(out, n), n);
+  kiadottHozzaad(dir, YT, path.join(out, 'Anna.mp4'));
+  kiadottHozzaad(dir, YT, path.join(out, 'Anna.mp4'));
+  kiadottHozzaad(dir, YT, path.join(out, 'Béla_9x16.mp4'));
+  assert.deepEqual([...kiadottOlvas(dir, YT).keys()], ['anna.mp4', 'béla_9x16.mp4']);
+  const j = JSON.parse(readFileSync(path.join(dir, 'kesz', 'kiadott.json'), 'utf8'));
+  assert.deepEqual(j.forras, YT);
+  assert.deepEqual(j.fajlok.map((f) => f.nev), ['Anna.mp4', 'Béla_9x16.mp4']);
   writeFileSync(path.join(dir, 'kesz', 'kiadott.json'), '{ hibás');
-  assert.equal(kiadottOlvas(dir).size, 0);
+  assert.equal(kiadottOlvas(dir, YT).size, 0);
+  // korábbi változat: csak nevek, azonosítás nélkül → nem bizonyítható, hogy a fájl a miénk
+  writeFileSync(path.join(dir, 'kesz', 'kiadott.json'), JSON.stringify(['Anna.mp4']));
+  assert.equal(kiadottOlvas(dir, YT).size, 0);
 }));
 
 Deno.test('athelyez: felülírja a régit; ha nem lehet, érthető hiba, az új megmarad', () => temp((dir) => {

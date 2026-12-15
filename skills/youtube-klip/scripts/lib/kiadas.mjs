@@ -1,43 +1,65 @@
 // Kiadás az OUT mappába. Az OUT-ot minden videó közösen használja, ezért a munkamappa feljegyzi
 // (kesz/kiadott.json), mely fájlokat adta már ki; más videó azonos nevű klipjét nem írjuk felül.
+// Egy név csak akkor számít a sajátunknak, ha (1) a feljegyzés ugyanabból a forrásból való (helyi forrásnál
+// a munkamappa a fájlnévből lesz, így két azonos nevű felvétel ugyanazt a mappát kapja), és (2) az OUT-ban
+// most is ugyanaz a fájl van (méret és módosítási idő), amelyet kiadtunk: ha azóta a felhasználó törölte,
+// és egy másik videó kiadott ugyanilyen nevűt, az már nem a miénk.
+// kiadott.json: { "forras": <forrás azonosítója>, "fajlok": [{ "nev", "meret", "mtimeMs" }] }
 
 import path from 'node:path';
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 // NTFS-en és alapértelmezett APFS-en a kis-/nagybetű, APFS-en az NFC/NFD alak sem számít
 const kulcs = (nev) => nev.normalize('NFC').toLowerCase();
 const kiadottFajl = (munkaDir) => path.join(munkaDir, 'kesz', 'kiadott.json');
 
-function lista(munkaDir) {
+// A feljegyzett fájlok, ha a feljegyzés ebből a forrásból való; a régi (csak neveket tartalmazó)
+// vagy hibás fájl üresnek számít: abból nem dönthető el, hogy az OUT-beli fájl a miénk-e.
+function lista(munkaDir, forras) {
   try {
-    const l = JSON.parse(readFileSync(kiadottFajl(munkaDir), 'utf8'));
-    return Array.isArray(l) ? l.filter((x) => typeof x === 'string') : [];
+    const j = JSON.parse(readFileSync(kiadottFajl(munkaDir), 'utf8'));
+    if (!j || typeof j !== 'object' || Array.isArray(j) || !Array.isArray(j.fajlok)) return [];
+    if (JSON.stringify(j.forras) !== JSON.stringify(forras)) return [];
+    return j.fajlok.filter((f) => f && typeof f.nev === 'string' && Number.isFinite(f.meret) && Number.isFinite(f.mtimeMs));
   } catch {
     return [];
   }
 }
 
-export function kiadottOlvas(munkaDir) {
-  return new Set(lista(munkaDir).map(kulcs));
+export function kiadottOlvas(munkaDir, forras) {
+  return new Map(lista(munkaDir, forras).map((f) => [kulcs(f.nev), { meret: f.meret, mtimeMs: f.mtimeMs }]));
 }
 
-export function kiadottHozzaad(munkaDir, nev) {
-  const l = lista(munkaDir);
-  if (l.some((x) => kulcs(x) === kulcs(nev))) return;
-  l.push(nev);
+// A már az OUT-ba került fájl feljegyzése (az athelyez után); a régi bejegyzést lecseréli.
+export function kiadottHozzaad(munkaDir, forras, fajl) {
+  const nev = path.basename(fajl);
+  const st = statSync(fajl);
+  const fajlok = lista(munkaDir, forras).filter((f) => kulcs(f.nev) !== kulcs(nev));
+  fajlok.push({ nev, meret: st.size, mtimeMs: st.mtimeMs });
   mkdirSync(path.dirname(kiadottFajl(munkaDir)), { recursive: true });
-  writeFileSync(kiadottFajl(munkaDir), JSON.stringify(l, null, 2) + '\n', 'utf8');
+  writeFileSync(kiadottFajl(munkaDir), JSON.stringify({ forras, fajlok }, null, 2) + '\n', 'utf8');
 }
 
-// A fajlnevek közül azok, amelyek már megvannak az OUT-ban, de nem ez a munkamappa adta ki őket.
+// A fajlnevek közül azok, amelyek már megvannak az OUT-ban, de nem ez a munkamappa adta ki őket
+// (vagy azóta a helyükön más fájl van).
 export function utkozesek(outDir, fajlnevek, kiadott) {
-  let bent;
+  const bent = new Map();
   try {
-    bent = new Set(readdirSync(outDir).map(kulcs));
+    for (const n of readdirSync(outDir)) bent.set(kulcs(n), n);
   } catch {
     return [];
   }
-  return fajlnevek.filter((n) => bent.has(kulcs(n)) && !kiadott.has(kulcs(n)));
+  const sajat = (n) => {
+    const k = kiadott.get(kulcs(n));
+    if (!k) return false;
+    try {
+      const st = statSync(path.join(outDir, bent.get(kulcs(n))));
+      return st.size === k.meret && st.mtimeMs === k.mtimeMs;
+    } catch {
+      return false;
+    }
+  };
+  return fajlnevek.filter((n) => bent.has(kulcs(n)) && !sajat(n));
 }
 
 // Az ellenőrzött fájl a helyére: a régit lecseréli. Más kötetre (EXDEV) másol. Ha a régi nem

@@ -10,7 +10,7 @@ import process from 'node:process';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { tervKeszit } from './lib/vagolista.mjs';
 import { idovonal } from './lib/idovonal.mjs';
-import { szakaszLetolt } from './lib/letoltes.mjs';
+import { szakaszLetolt, forrasAzonosito } from './lib/letoltes.mjs';
 import { szavakBeolvas } from './lib/szavak.mjs';
 import { javit, feliratok, assKeszit, alapBetu, feliratSzoveg } from './lib/felirat.mjs';
 import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
@@ -96,11 +96,12 @@ if (terv.forras.tipus === 'youtube') {
   }
 }
 
-// Az OUT közös minden videónak: más videó azonos nevű kész klipjét nem írjuk felül (az előnézet is szól,
-// hogy már a jóváhagyás előtt kiderüljön).
-const utk = utkozesek(OUT, terv.klipek.flatMap((k) => k.formatumok.map((f) => `${k.nev}${f.utotag}.mp4`)), kiadottOlvas(munkaDir));
+// Az OUT közös minden videónak: más videó (vagy azonos nevű másik helyi felvétel) kész klipjét nem írjuk
+// felül (az előnézet is szól, hogy már a jóváhagyás előtt kiderüljön).
+const forrasJel = forrasAzonosito(terv.forras);
+const utk = utkozesek(OUT, terv.klipek.flatMap((k) => k.formatumok.map((f) => `${k.nev}${f.utotag}.mp4`)), kiadottOlvas(munkaDir, forrasJel));
 if (utk.length) {
-  kilep(2, [`Már van ilyen nevű kész klip a(z) ${OUT} mappában, és nem ennek a videónak a vágásaiból való: ${utk.join(', ')}. ` +
+  kilep(2, [`Már van ilyen nevű kész klip a(z) ${OUT} mappában, és nem ennek a videónak a vágásaiból való (vagy azóta lecserélték): ${utk.join(', ')}. ` +
     'Adj a klipnek más nevet (pl. dátummal vagy helyszínnel); a régit csak a felhasználó kérésére töröld.']);
 }
 try {
@@ -221,7 +222,7 @@ terv.klipek.forEach((klip, ki) => {
       if (e.ok) {
         fajl = path.join(OUT, path.basename(tmp));
         athelyez(tmp, fajl);
-        kiadottHozzaad(munkaDir, path.basename(fajl));
+        kiadottHozzaad(munkaDir, forrasJel, fajl);
       }
       jelentes.push({ fajl, ...e });
     } catch (err) {
