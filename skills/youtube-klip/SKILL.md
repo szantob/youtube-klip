@@ -150,7 +150,7 @@ source "<SKILL>/scripts/env.sh"
 case "$WORK/<ID>" in */Kivagasok/munka/?*) rm -rf "$WORK/<ID>" ;; esac
 ```
 
-Ha a munka közben sütifájl készült (`~/.youtube-klip/cookies.txt`, lásd **Böngészősütik**), kérdezd meg, törölheted-e; igen válasznál töröld a fájlt és a beállítófájlból a `--cookies` sort is (a Böngészősütik 4. pontja szerint).
+Ha a munka közben sütifájl készült (`~/.youtube-klip/cookies.txt`, lásd **Böngészősütik**), javasold a törlését, és kérdezd meg, törölheted-e; igen válasznál töröld a fájlt és a beállítófájlból a `--cookies` sort is (a Böngészősütik 4. pontja szerint).
 
 ## Profilok
 
@@ -209,21 +209,22 @@ if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config";
 mkdir -p "$(dirname "$C")"; printf '%s\n' '--cookies-from-browser firefox' >> "$C"; cat "$C"
 ```
 
-**Chrome macOS-en** (az `URL` helyére a videó linkje; `timeout: 600000`, előtérben): a sütik a `cookies.txt`-be kerülnek, a beállítófájlba pedig a `--cookies` sor, nem a `--cookies-from-browser`:
+**Chrome macOS-en** (az `URL` helyére a videó linkje; `timeout: 600000`, előtérben): a sütik a `cookies.txt`-be kerülnek, a beállítófájlba pedig a `--cookies` sor, nem a `--cookies-from-browser`. A yt-dlp a Chrome **összes** sütijét kiírja (minden oldalét, ahová a felhasználó be van jelentkezve: levelező, bank, munkahely), ezért a blokk rögtön kiszűri, és csak a YouTube sütijeit hagyja meg; ezt a sort ne hagyd ki:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
-S="$HOME/.youtube-klip/cookies.txt"; mkdir -p "$(dirname "$S")"
-yt-dlp --no-playlist --cookies-from-browser chrome --cookies "$HOME/.youtube-klip/cookies.txt" --skip-download "URL"
-if [ -s "$S" ]; then chmod 600 "$S"
+S="$HOME/.youtube-klip/cookies.txt"; mkdir -p "$(dirname "$S")"; umask 077
+yt-dlp --no-playlist --cookies-from-browser chrome --cookies "$S" --skip-download "URL"
+if [ -f "$S" ]; then awk 'BEGIN { FS = "\t" } /^# Netscape HTTP Cookie File/ || $1 ~ /^(#HttpOnly_)?\.?([a-z0-9-]+\.)*youtube\.com$/' "$S" > "$S.uj" && mv "$S.uj" "$S"; fi
+if grep -q 'youtube\.com' "$S" 2>/dev/null; then chmod 600 "$S"
   C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; mkdir -p "$(dirname "$C")"
   printf '%s\n' "--cookies \"$S\"" >> "$C"; cat "$C"
-else echo "Nem készült sütifájl."; fi
+else rm -f "$S" "$S.uj"; echo "Nem készült YouTube-sütifájl (a Chrome-ban be van jelentkezve a YouTube-ra?)."; fi
 ```
 
 Aztán futtasd újra a megszakadt lépést (háttérben is mehet: a `cookies.txt` olvasása nem kér jelszót).
 
-4. A munka végén (7. rész) kérdezd meg, maradjon-e a beállítás, és ha készült `cookies.txt`, törölheted-e (a bejelentkezett YouTube sütijei vannak benne). Ha nem kell, töröld a sort (a fájl többi sora maradjon), és a sütifájlt:
+4. A munka végén (7. rész) kérdezd meg, maradjon-e a beállítás, és ha készült `cookies.txt`, törölheted-e: a bejelentkezett YouTube-fiók sütijei vannak benne, amelyekkel bárki, aki a fájlhoz hozzáfér, a felhasználó nevében használhatja a YouTube-ot (Google-fiókját). Ezért javasold a törlését; legközelebb, ha újra kell, a kimentés megismételhető. Ha nem kell, töröld a sort (a fájl többi sora maradjon), és a sütifájlt:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
