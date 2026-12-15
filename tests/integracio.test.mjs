@@ -254,6 +254,7 @@ Deno.test('integráció', async (t) => {
         const r = klip(f, ...extra);
         assert.equal(r.status, 2, r.stdout + r.stderr);
         assert.match(r.stderr, /Már van ilyen nevű kész klip/);
+        assert.match(r.stderr, /nem tudja, hogy ő készítette-e/);
         assert.match(r.stderr, /egyszeru\.mp4/);
       }
       const utana = statSync(kesz);

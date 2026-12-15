@@ -62,6 +62,17 @@ export function utkozesek(outDir, fajlnevek, kiadott) {
   return fajlnevek.filter((n) => bent.has(kulcs(n)) && !sajat(n));
 }
 
+// Ütközéskor a munkamappa csak annyit tud, hogy a fájlt nem ő adta ki (vagy azóta más fájl van a helyén);
+// ebből nem következik, hogy más videóé: a munkamappa (benne a kiadott.json) azóta törlődhetett, vagy a helyi
+// felvétel máshová került. Ezt csak a felhasználó tudja megmondani.
+export function utkozesUzenet(outDir, nevek) {
+  return `Már van ilyen nevű kész klip a(z) ${outDir} mappában: ${nevek.join(', ')}. ` +
+    'Ez a munkamappa nem tudja, hogy ő készítette-e: lehet egy másik videó klipje, de az is lehet, hogy a munkamappát ' +
+    'azóta törölték, a helyi felvétel máshová került, vagy a fájlt azóta lecserélték. Kérdezd meg a felhasználót, hogy ' +
+    'ugyanennek a klipnek az újrakészítése-e: ha igen, és kifejezetten jóváhagyja a régi fájl cseréjét, a régit tedd félre ' +
+    'vagy töröld, és futtasd újra; különben adj a klipnek más nevet (pl. dátummal vagy helyszínnel).';
+}
+
 // Az ellenőrzött fájl a helyére: a régit lecseréli. Más kötetre (EXDEV) másol. Ha a régi nem
 // cserélhető (pl. Windowson nyitva van egy lejátszóban), az új a tmp helyén marad, és ezt az üzenet megmondja.
 export function athelyez(tmp, cel) {

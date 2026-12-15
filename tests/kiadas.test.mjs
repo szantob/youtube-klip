@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { athelyez, kiadottHozzaad, kiadottOlvas, utkozesek } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
+import { athelyez, kiadottHozzaad, kiadottOlvas, utkozesek, utkozesUzenet } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
 
 function temp(fn) {
   const dir = Deno.makeTempDirSync({ prefix: 'yk-kiad-' });
@@ -44,6 +44,21 @@ Deno.test('utkozesek: a saját kiadott fájl csak addig saját, amíg ugyanaz a 
   kiadottHozzaad(dir, YT, anna);
   assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), []);
 }));
+
+// A munkamappa csak azt tudja, hogy ő adta-e ki a fájlt; ha nem tudja, az nem jelenti, hogy más videóé:
+// a munkamappa azóta törlődhetett, vagy a helyi felvétel máshová kerülhetett.
+Deno.test('utkozesUzenet: semleges ok, és a felhasználót kell megkérdezni', () => {
+  const u = utkozesUzenet('/x/Kivagasok', ['Anna.mp4', 'Anna_9x16.mp4']);
+  assert.ok(u.includes('/x/Kivagasok') && u.includes('Anna.mp4, Anna_9x16.mp4'), u);
+  assert.match(u, /^Már van ilyen nevű kész klip/);
+  assert.match(u, /nem tudja, hogy ő készítette-e/);
+  assert.match(u, /másik videó/);
+  assert.match(u, /munkamappát azóta törölték/);
+  assert.match(u, /máshová került/);
+  assert.match(u, /Kérdezd meg a felhasználót/);
+  assert.match(u, /más nevet/);
+  assert.doesNotMatch(u, /nem ennek a videónak/);
+});
 
 Deno.test('kiadott.json: más forrás (azonos nevű helyi fájl) feljegyzése nem számít sajátnak', () => temp((dir) => {
   const out = path.join(dir, 'out');

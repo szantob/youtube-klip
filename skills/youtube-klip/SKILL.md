@@ -134,7 +134,7 @@ deno run -A "$YK_SCRIPTS/klip.mjs" "$WORK/<ID>/vagolista.json"
 | „vedd ki a közbeszólást” | a szakasz kettévágása, `"atmenet": "attunes"` |
 | „nagyobb/kisebb legyen a felirat” | jelenleg nem állítható; mondd meg |
 
-Újrafuttatáskor: ha a módosított szakasz egy már letöltött szakaszon belül van (vagy megvan a teljes videó), a program helyben vágja, nem tölti le újra; ha túlnyúlik rajta (pl. az `ig` későbbre kerül), az egész szakasz újra letöltődik: ilyenkor futtasd háttérben. A kész fájl felülíródik (csak az, amelyiket ugyanennek a videónak a vágólistája készítette; más videó azonos nevű klipjénél a program 2-es kóddal megáll).
+Újrafuttatáskor: ha a módosított szakasz egy már letöltött szakaszon belül van (vagy megvan a teljes videó), a program helyben vágja, nem tölti le újra; ha túlnyúlik rajta (pl. az `ig` későbbre kerül), az egész szakasz újra letöltődik: ilyenkor futtasd háttérben. A kész fájl felülíródik (csak az, amelyiket ez a munkamappa adott ki; ha a munkamappa nem tudja, hogy ő készítette-e, a program 2-es kóddal megáll, lásd Hibák).
 
 ## 7. Átadás
 
@@ -143,7 +143,7 @@ source "<SKILL>/scripts/env.sh"
 if [ "$YK_OS" = mac ]; then open "$OUT"; else explorer.exe "$(cygpath -w "$OUT")" || true; fi
 ```
 
-(Az `explorer.exe` sikeres megnyitásnál is 1-es kóddal lép ki.) Mondd meg a fájlok nevét és hosszát. Végül **kérdezd meg**, törölheted-e a videó munkamappáját (felirat, átirat, szakaszok, esetleg teljes videó). Ha további klipek jöhetnek ugyanabból a videóból, javasold a megtartását. Csak igen válasz után:
+(Az `explorer.exe` sikeres megnyitásnál is 1-es kóddal lép ki.) Mondd meg a fájlok nevét és hosszát. Végül **kérdezd meg**, törölheted-e a videó munkamappáját (felirat, átirat, szakaszok, esetleg teljes videó). Ha további klipek jöhetnek ugyanabból a videóból, javasold a megtartását. Mondd el azt is: törlés után a program nem ismeri fel, hogy ezeket a klipeket ő készítette, ezért egy későbbi javításuknál vagy új nevet kell adni, vagy a felhasználónak jóvá kell hagynia a régi fájl cseréjét. Csak igen válasz után:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
@@ -186,7 +186,7 @@ Ha a kérés egy profillal rendelkező személyt említ („Kovács Annának”)
 | „A YouTube robotellenőrzést kér” | várj pár percet, és próbáld újra; ha marad, lásd lent: **Böngészősütik** |
 | „A vágólista hibás: …” | javítsd a megnevezett mezőt |
 | „ez a kimeneti fájlnév már foglalt: …” | a klipnevek kis- és nagybetű nélkül is különbözzenek (Windowson és Macen `Anna.mp4` és `anna.mp4` ugyanaz a fájl) |
-| „Már van ilyen nevű kész klip a(z) … mappában, és nem ennek a videónak a vágásaiból való (vagy azóta lecserélték)” (kilépési kód 2) | egy másik videóból (vagy egy azonos fájlnevű másik helyi felvételből) már készült ilyen nevű klip, vagy a régi klipet azóta lecserélték: adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel); a régit csak a felhasználó kérésére töröld |
+| „Már van ilyen nevű kész klip a(z) … mappában: …” (kilépési kód 2) | a munkamappa nem tudja, hogy ő készítette-e a meglévő fájlt: lehet egy másik videó (vagy egy azonos fájlnevű másik helyi felvétel) klipje, de az is lehet, hogy a munkamappát azóta törölték (7. rész), a helyi felvétel máshová került, vagy a fájlt azóta lecserélték. Ne állítsd, hogy másik videóé. **Kérdezd meg a felhasználót**, ugyanennek a klipnek az újrakészítése-e. Ha igen, és kifejezetten jóváhagyja, hogy a régi fájl helyére az új kerüljön: csak ekkor tedd félre (nevezd át, pl. `…_regi.mp4`) vagy töröld a régit, és futtasd újra. Különben adj más nevet (pl. `Kovacs_Anna_2026-12-14` vagy helyszínnel) |
 | „A régi … nem írható felül (valószínűleg nyitva van egy lejátszóban)” | kérd meg a felhasználót, hogy zárja be a klipet a lejátszóban, majd futtasd újra; az új, ellenőrzött változat addig az üzenetben jelzett helyen van (a klip többi formátuma ettől még elkészült) |
 | `HIBA … hangerő` vagy `… mp, várt …` | futtasd újra; ha marad, nézd meg a naplót |
 | `ffmpeg-hiba (…)` | a megnevezett naplófájl utolsó sorai mondják meg az okot |

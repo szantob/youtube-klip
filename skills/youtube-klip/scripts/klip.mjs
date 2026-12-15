@@ -17,7 +17,7 @@ import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
 import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, savHosszak, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 import { parseIdo, formatIdo } from './lib/ido.mjs';
-import { kiadottOlvas, kiadottHozzaad, utkozesek, athelyez } from './lib/kiadas.mjs';
+import { kiadottOlvas, kiadottHozzaad, utkozesek, utkozesUzenet, athelyez } from './lib/kiadas.mjs';
 
 function kilep(kod, uzenetek) {
   for (const u of uzenetek) console.error(u);
@@ -96,14 +96,11 @@ if (terv.forras.tipus === 'youtube') {
   }
 }
 
-// Az OUT közös minden videónak: más videó (vagy azonos nevű másik helyi felvétel) kész klipjét nem írjuk
-// felül (az előnézet is szól, hogy már a jóváhagyás előtt kiderüljön).
+// Az OUT közös minden videónak: azt a kész klipet, amelyet nem ez a munkamappa adott ki, nem írjuk felül
+// (az előnézet is szól, hogy már a jóváhagyás előtt kiderüljön).
 const forrasJel = forrasAzonosito(terv.forras);
 const utk = utkozesek(OUT, terv.klipek.flatMap((k) => k.formatumok.map((f) => `${k.nev}${f.utotag}.mp4`)), kiadottOlvas(munkaDir, forrasJel));
-if (utk.length) {
-  kilep(2, [`Már van ilyen nevű kész klip a(z) ${OUT} mappában, és nem ennek a videónak a vágásaiból való (vagy azóta lecserélték): ${utk.join(', ')}. ` +
-    'Adj a klipnek más nevet (pl. dátummal vagy helyszínnel); a régit csak a felhasználó kérésére töröld.']);
-}
+if (utk.length) kilep(2, [utkozesUzenet(OUT, utk)]);
 try {
   // Felirat és névkiírás (előnézetben is) az ffmpeg „ass” szűrőjével készül: ha hiányzik, ne induljon a munka.
   if (terv.klipek.some((k) => k.felirat || k.nevkiiras) && !ffmpegAssVan()) kilep(2, [ASS_HIANY]);
