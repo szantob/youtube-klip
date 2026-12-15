@@ -219,14 +219,17 @@ S="$HOME/.youtube-klip/cookies.txt"; mkdir -p "$(dirname "$S")"; umask 077
 yt-dlp --no-playlist --cookies-from-browser chrome --cookies "$S" --skip-download "URL"
 SZURT=0; if [ -f "$S" ]; then
   if awk 'BEGIN { FS = "\t" } /^# Netscape HTTP Cookie File/ || $1 ~ /^(#HttpOnly_)?\.?([a-z0-9-]+\.)*youtube\.com$/' "$S" > "$S.uj" && mv "$S.uj" "$S"
-  then SZURT=1; else echo "A sütik szűrése nem sikerült; a sütifájlt törlöm."; fi; fi
+  then SZURT=1; else SZURT=hiba; echo "A sütik szűrése nem sikerült; a sütifájlt törlöm."; fi; fi
 if [ "$SZURT" = 1 ] && grep -q 'youtube\.com' "$S" 2>/dev/null; then chmod 600 "$S"
   C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; mkdir -p "$(dirname "$C")"
   printf '%s\n' "--cookies \"$S\"" >> "$C"; cat "$C"
-else rm -f "$S" "$S.uj"; echo "Nem készült YouTube-sütifájl (a Chrome-ban be van jelentkezve a YouTube-ra?)."; fi
+else rm -f "$S" "$S.uj"
+  if [ "$SZURT" != hiba ]; then echo "Nem készült YouTube-sütifájl (a Chrome-ban be van jelentkezve a YouTube-ra?)."; fi; fi
 ```
 
 Aztán futtasd újra a megszakadt lépést (háttérben is mehet: a `cookies.txt` olvasása nem kér jelszót).
+
+Ha viszont a kimenetben „A sütik szűrése nem sikerült” áll, a kimentést ne futtasd rögtön újra (újra kulcskarika-ablakot hozna, és ugyanígy elbukna): valószínűleg betelt a lemez, vagy a `~/.youtube-klip` mappa nem írható. Nézd meg a szabad helyet (`df -h ~`) és a mappa jogosultságát (`ls -ld ~/.youtube-klip`), szólj a felhasználónak, és csak a hiba elhárítása után ismételd meg a kimentést.
 
 4. A munka végén (7. rész) kérdezd meg, maradjon-e a beállítás, és ha készült `cookies.txt`, törölheted-e: a bejelentkezett YouTube-fiók sütijei vannak benne, amelyekkel bárki, aki a fájlhoz hozzáfér, a felhasználó nevében használhatja a YouTube-ot (Google-fiókját). Ezért javasold a törlését; legközelebb, ha újra kell, a kimentés megismételhető. Ha nem kell, töröld a sort (a fájl többi sora maradjon), és a sütifájlt:
 

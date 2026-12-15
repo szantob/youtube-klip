@@ -97,6 +97,8 @@ for (const sh of SHELLEK) {
         assert.ok(!existsSync(`${S}.uj`), `a félkész szűrt fájl a gépen maradt\n${ki}`);
         assert.ok(!existsSync(path.join(home, '.config', 'yt-dlp', 'config')), `a beállítófájlba került a sor\n${ki}`);
         assert.match(r.stdout, /szűrése nem sikerült/);
+        // a „be van jelentkezve a YouTube-ra?” tipp itt félrevezetne: a hiba oka a szűrés (pl. betelt lemez)
+        assert.doesNotMatch(r.stdout, /Nem készült YouTube-sütifájl/);
       } finally {
         Deno.removeSync(home, { recursive: true });
       }
@@ -108,4 +110,11 @@ Deno.test('SKILL Chrome-sütik: a kimentés szigorú jogosultsággal fut, a vég
   assert.match(chromeBlokk(), /umask 077/);
   const negy = SKILL.slice(SKILL.indexOf('4. A munka végén (7. rész)'));
   assert.match(negy.slice(0, 600), /javasold a törlését/);
+  // a szűrés hibájára is van teendő: szabad hely és jogosultság, nem puszta újrafuttatás
+  const nyito = SKILL.indexOf('```bash\n', SKILL.indexOf('**Chrome macOS-en**'));
+  const utana = SKILL.slice(SKILL.indexOf('\n```', nyito + 3));
+  const tipp = utana.slice(0, 800);
+  assert.match(tipp, /A sütik szűrése nem sikerült/);
+  assert.match(tipp, /szabad hely/);
+  assert.match(tipp, /~\/\.youtube-klip/);
 });
