@@ -208,3 +208,19 @@ Deno.test('kiad: a közbeni ütközés üzenete és a SKILL Hibák-sora újrafut
   assert.match(teendo, /ne másold/);
   assert.match(teendo, /kiadott\.json/);
 });
+
+// A spec hibatáblája ugyanazt mondja, mint a „Kiadás és névütközés” rész: az induláskori ütközésnél a felhasználót
+// kell megkérdezni (nem „más videóé, más nevet kér”), és a render alatti ütközésnek is van sora.
+Deno.test('spec Hibakezelés: a névütközés sorai a megvalósított viselkedést írják le', async () => {
+  const spec = await Deno.readTextFile(new URL('../docs/superpowers/specs/2026-12-14-vagolista-design.md', import.meta.url));
+  const sorok = spec.slice(spec.indexOf('## 4. Hibakezelés')).split('\n').filter((s) => s.startsWith('| '));
+  assert.ok(!sorok.some((s) => s.includes('Más videó azonos nevű')), 'a hibatábla még „más videó” klipjéről beszél');
+  const indulas = sorok.find((s) => s.includes('nem ez a munkamappa adott ki'));
+  assert.ok(indulas, 'nincs sor az induláskori névütközésre');
+  assert.match(indulas, /2-es kód/);
+  assert.match(indulas, /megkérdezni/);
+  const kozben = sorok.find((s) => s.includes('render alatt'));
+  assert.ok(kozben, 'nincs sor a render alatti névütközésre');
+  assert.match(kozben, /nem írja felül/);
+  assert.match(kozben, /`kesz\/`/);
+});

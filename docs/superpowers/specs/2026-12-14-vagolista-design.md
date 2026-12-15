@@ -181,7 +181,8 @@ Rövidebb lesz: telepítés → felirat és átirat → fordulólista → javasl
 | Csonka szakasz | egy újrapróba, majd tartalék út |
 | Elakadt letöltés (nem halad, vagy túllépi az időkorlátot) | a csendőr leállítja a folyamatfát; szakasznál újrapróba, majd tartalék út; a teljes letöltésnél HIBA, „próbáld újra később” |
 | Felirat vagy névkiírás kell, de az ffmpeg-ben nincs libass | letöltés előtt megáll, 2-es kód, a telepítőre utal |
-| Más videó azonos nevű kész klipje a `$OUT`-ban | letöltés előtt megáll, 2-es kód, más nevet kér |
+| Azonos nevű kész klip a `$OUT`-ban, amelyet nem ez a munkamappa adott ki | letöltés előtt megáll, 2-es kód; a felhasználót kell megkérdezni (ugyanannak a klipnek az újrakészítése-e: csere csak jóváhagyással, különben más név) |
+| A render alatt idegen, azonos nevű klip került a `$OUT`-ba | a formátum HIBA, nem írja felül, az új változat a `kesz/`-ben marad; jóváhagyásra a régi félretehető, és a vágás újrafuttatható (kézi másolást a `kiadott.json` nem jegyez fel) |
 | A régi kimenet nem írható felül (nyitva van) | a formátum HIBA, az új változat a munkamappában marad, az üzenet megnevezi |
 | ffmpeg-hiba | teljes kimenet a `naplo/` mappába; a jelentésben az utolsó 10 sor |
 | Sikertelen ellenőrzés | a klip a munkamappában marad; a jelentés megnevezi az eltérést |
