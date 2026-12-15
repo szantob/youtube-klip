@@ -210,14 +210,16 @@ if [ "$YK_OS" = mac ]; then C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config";
 mkdir -p "$(dirname "$C")"; printf '%s\n' '--cookies-from-browser firefox' >> "$C"; cat "$C"
 ```
 
-**Chrome macOS-en** (az `URL` helyére a videó linkje; `timeout: 600000`, előtérben): a sütik a `cookies.txt`-be kerülnek, a beállítófájlba pedig a `--cookies` sor, nem a `--cookies-from-browser`. A yt-dlp a Chrome **összes** sütijét kiírja (minden oldalét, ahová a felhasználó be van jelentkezve: levelező, bank, munkahely), ezért a blokk rögtön kiszűri, és csak a YouTube sütijeit hagyja meg; ezt a sort ne hagyd ki:
+**Chrome macOS-en** (az `URL` helyére a videó linkje; `timeout: 600000`, előtérben): a sütik a `cookies.txt`-be kerülnek, a beállítófájlba pedig a `--cookies` sor, nem a `--cookies-from-browser`. A yt-dlp a Chrome **összes** sütijét kiírja (minden oldalét, ahová a felhasználó be van jelentkezve: levelező, bank, munkahely), ezért a blokk rögtön kiszűri, és csak a YouTube sütijeit hagyja meg; ha a szűrés nem sikerül, az egész sütifájlt törli, és a beállítófájlhoz nem nyúl. A szűrő sorokat ne hagyd ki:
 
 ```bash
 source "<SKILL>/scripts/env.sh"
 S="$HOME/.youtube-klip/cookies.txt"; mkdir -p "$(dirname "$S")"; umask 077
 yt-dlp --no-playlist --cookies-from-browser chrome --cookies "$S" --skip-download "URL"
-if [ -f "$S" ]; then awk 'BEGIN { FS = "\t" } /^# Netscape HTTP Cookie File/ || $1 ~ /^(#HttpOnly_)?\.?([a-z0-9-]+\.)*youtube\.com$/' "$S" > "$S.uj" && mv "$S.uj" "$S"; fi
-if grep -q 'youtube\.com' "$S" 2>/dev/null; then chmod 600 "$S"
+SZURT=0; if [ -f "$S" ]; then
+  if awk 'BEGIN { FS = "\t" } /^# Netscape HTTP Cookie File/ || $1 ~ /^(#HttpOnly_)?\.?([a-z0-9-]+\.)*youtube\.com$/' "$S" > "$S.uj" && mv "$S.uj" "$S"
+  then SZURT=1; else echo "A sütik szűrése nem sikerült; a sütifájlt törlöm."; fi; fi
+if [ "$SZURT" = 1 ] && grep -q 'youtube\.com' "$S" 2>/dev/null; then chmod 600 "$S"
   C="${XDG_CONFIG_HOME:-$HOME/.config}/yt-dlp/config"; mkdir -p "$(dirname "$C")"
   printf '%s\n' "--cookies \"$S\"" >> "$C"; cat "$C"
 else rm -f "$S" "$S.uj"; echo "Nem készült YouTube-sütifájl (a Chrome-ban be van jelentkezve a YouTube-ra?)."; fi
