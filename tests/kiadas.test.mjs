@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { athelyez, kiadottHozzaad, kiadottOlvas, utkozesek, utkozesUzenet } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
+import { athelyez, kiad, kiadottHozzaad, kiadottOlvas, utkozesek, utkozesUzenet } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
 
 function temp(fn) {
   const dir = Deno.makeTempDirSync({ prefix: 'yk-kiad-' });
@@ -118,4 +118,39 @@ Deno.test('athelyez: felülírja a régit; ha nem lehet, érthető hiba, az új 
     return true;
   });
   assert.equal(readFileSync(tmp2, 'utf8'), 'új');
+}));
+
+// Az induláskori ütközésvizsgálat és a kiadás között percek telnek el (letöltés, render): közben egy másik
+// futás (pl. egy háttérben futó másik videó vágása) ugyanilyen nevű klipet tehet az OUT-ba. Azt nem írjuk felül.
+Deno.test('kiad: közvetlenül az áthelyezés előtt újra megnézi, kié a célfájl', () => temp((dir) => {
+  const out = path.join(dir, 'out');
+  const kesz = path.join(dir, 'kesz');
+  mkdirSync(out);
+  mkdirSync(kesz);
+  // induláskor még nincs ütközés
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), []);
+  // közben egy másik futás kiadja a saját Anna.mp4-ét
+  const idegen = path.join(out, 'Anna.mp4');
+  writeFileSync(idegen, 'másik videó klipje');
+  const tmp = path.join(kesz, 'Anna.mp4');
+  writeFileSync(tmp, 'új, ellenőrzött');
+  assert.throws(() => kiad(tmp, out, dir, YT), (e) => {
+    assert.match(e.message, /nem írom felül/);
+    assert.ok(e.message.includes(tmp), e.message);
+    assert.ok(e.message.includes('Anna.mp4'), e.message);
+    return true;
+  });
+  assert.equal(readFileSync(idegen, 'utf8'), 'másik videó klipje');
+  assert.equal(readFileSync(tmp, 'utf8'), 'új, ellenőrzött');
+  assert.equal(kiadottOlvas(dir, YT).size, 0);
+
+  // a saját, korábban kiadott fájlt lecseréli, és feljegyzi
+  const bela = path.join(kesz, 'Bela.mp4');
+  writeFileSync(bela, 'első');
+  assert.equal(kiad(bela, out, dir, YT), path.join(out, 'Bela.mp4'));
+  writeFileSync(bela, 'második, hosszabb');
+  kiad(bela, out, dir, YT);
+  assert.equal(readFileSync(path.join(out, 'Bela.mp4'), 'utf8'), 'második, hosszabb');
+  assert.ok(!existsSync(bela));
+  assert.deepEqual(utkozesek(out, ['Bela.mp4'], kiadottOlvas(dir, YT)), []);
 }));

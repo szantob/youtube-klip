@@ -17,7 +17,7 @@ import { grafKeszit, kimenetMeret, kivagasTeglalap } from './lib/graf.mjs';
 import { videoAdat, loudnormJson, mertHiba, klipEllenoriz, savHosszak, ffmpegAssVan, ASS_HIANY } from './lib/ellenorzes.mjs';
 import { futtat } from './lib/futtat.mjs';
 import { parseIdo, formatIdo } from './lib/ido.mjs';
-import { kiadottOlvas, kiadottHozzaad, utkozesek, utkozesUzenet, athelyez } from './lib/kiadas.mjs';
+import { kiadottOlvas, utkozesek, utkozesUzenet, kiad } from './lib/kiadas.mjs';
 
 function kilep(kod, uzenetek) {
   for (const u of uzenetek) console.error(u);
@@ -216,11 +216,8 @@ terv.klipek.forEach((klip, ki) => {
       ffmpeg(grafKeszit({ ...kozos, mod: 'teljes', mert, kimenet: tmp }), `${klip.nev}${jel}`);
       const e = klipEllenoriz(tmp, tv.teljes);
       let fajl = tmp;
-      if (e.ok) {
-        fajl = path.join(OUT, path.basename(tmp));
-        athelyez(tmp, fajl);
-        kiadottHozzaad(munkaDir, forrasJel, fajl);
-      }
+      // az OUT-ba csak akkor kerül, ha a célfájl most is a miénk (vagy nincs ilyen); különben HIBA, és a kesz/-ben marad
+      if (e.ok) fajl = kiad(tmp, OUT, munkaDir, forrasJel);
       jelentes.push({ fajl, ...e });
     } catch (err) {
       jelentes.push({ fajl: elonezet ? `${klip.nev}${jel} (előnézet)` : fajlnev(formatum), ok: false, hibak: [err.message], adatok: {} });
