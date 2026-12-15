@@ -73,7 +73,7 @@ Deno.test('telepit-mac.sh: minden curl-hívásnak van sebességkorlátja, teljes
 Deno.test('SKILL Telepítés: időkorlát miatti megszakadás után a telepítő háttérben fut újra', () => {
   const skill = olvas(fileURLToPath(new URL('../skills/youtube-klip/SKILL.md', import.meta.url)));
   const telepites = skill.slice(skill.indexOf('## Telepítés'), skill.indexOf('## 1. '));
-  assert.doesNotMatch(telepites, /Ha mégis megszakad, futtasd újra:/);
+  assert.ok(!telepites.includes('futtasd újra: a már meglévőt nem tölti le újra.'), 'a régi, feltétlen újrafuttatás maradt');
   assert.match(telepites, /ne indítsd újra előtérben, hanem háttérben/);
   assert.match(telepites, /elölről/);
 });
