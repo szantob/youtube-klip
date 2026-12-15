@@ -66,3 +66,14 @@ Deno.test('telepit-mac.sh: minden curl-hívásnak van sebességkorlátja, teljes
     assert.doesNotMatch(s, /--max-time|(^|\s)-m\s/, s);
   }
 });
+
+// A Mac-telepítő letöltése nem folytatódik (nincs -C -): egy félbemaradt fájl a következő futásban elölről
+// indul. Ha az előtérben futó telepítőt a 600 mp-es Bash-korlát szakítja meg, előtérben újraindítva ugyanott
+// szakadna meg újra; háttérben végigér. A SKILL ezért háttérbe küldi az újrafuttatást.
+Deno.test('SKILL Telepítés: időkorlát miatti megszakadás után a telepítő háttérben fut újra', () => {
+  const skill = olvas(fileURLToPath(new URL('../skills/youtube-klip/SKILL.md', import.meta.url)));
+  const telepites = skill.slice(skill.indexOf('## Telepítés'), skill.indexOf('## 1. '));
+  assert.doesNotMatch(telepites, /Ha mégis megszakad, futtasd újra:/);
+  assert.match(telepites, /ne indítsd újra előtérben, hanem háttérben/);
+  assert.match(telepites, /elölről/);
+});

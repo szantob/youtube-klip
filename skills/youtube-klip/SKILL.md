@@ -25,7 +25,7 @@ Szólj egy mondatban, hogy telepítesz, és hogy ez pár percig tart.
 
 **Windows:** `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<SKILL>/scripts/telepit-windows.ps1"`
 
-A letöltések lassú hálózaton 2 percnél tovább is tarthatnak: a telepítőt **a legnagyobb Bash-időkorláttal (`timeout: 600000`) vagy háttérben** (`run_in_background`) futtasd, és várd meg a végét. Ha mégis megszakad, futtasd újra: a már meglévőt nem tölti le újra.
+A letöltések lassú hálózaton 2 percnél tovább is tarthatnak: a telepítőt **a legnagyobb Bash-időkorláttal (`timeout: 600000`) vagy háttérben** (`run_in_background`) futtasd, és várd meg a végét. Ha mégis megszakad, futtasd újra: a már letöltött programokat nem tölti le újra, a félbemaradt letöltés viszont elölről indul. Ezért ha egy futás az időkorlát miatt szakadt meg, ne indítsd újra előtérben, hanem háttérben (`run_in_background`), különben ugyanott szakadna meg újra.
 
 A telepítő a végén `KÉSZ`-t ír. `--ellenoriz` / `-Ellenoriz`: csak állapot; `--frissit` / `-Frissit`: a yt-dlp-t is frissíti.
 
