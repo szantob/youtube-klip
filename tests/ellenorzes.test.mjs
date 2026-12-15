@@ -102,3 +102,21 @@ Deno.test('ffmpegAssVan: valódi ffmpeg és csonk', () => {
   assert.match(ASS_HIANY, /libass/);
   assert.match(ASS_HIANY, /telepit-mac\.sh/);
 });
+
+// A néma szakasz nem átmeneti mérési eltérés: újrafuttatva ugyanúgy elbukik. A SKILL Hibák-táblájában saját sora
+// kell, a „HIBA … hangerő” (futtasd újra) sor előtt, különben Claude azt követi, és feleslegesen újrarenderel.
+Deno.test('SKILL Hibák: a néma klipnek saját sora van (tol/ig az átirathoz, nem újrafuttatás)', async () => {
+  const skill = await Deno.readTextFile(new URL('../skills/youtube-klip/SKILL.md', import.meta.url));
+  const sorok = skill.slice(skill.indexOf('## Hibák')).split('\n').filter((s) => s.startsWith('| '));
+  const nemaUzenet = mertHiba({ input_i: '-inf', input_tp: '-inf', target_offset: 'inf' }).split(':')[0];
+  const neIdx = sorok.findIndex((s) => s.split(' | ')[0].includes(nemaUzenet));
+  assert.ok(neIdx >= 0, `nincs „${nemaUzenet}” sor a Hibák-táblában`);
+  const nema = sorok[neIdx];
+  assert.ok(nema.includes('a hangsáv néma'), nema);
+  assert.match(nema, /`tol`/);
+  assert.match(nema, /`ig`/);
+  assert.match(nema, /átirat/);
+  assert.match(nema, /ne futtasd újra/);
+  const hangero = sorok.findIndex((s) => s.startsWith('| `HIBA … hangerő`'));
+  assert.ok(hangero >= 0 && neIdx < hangero, 'a néma sor a „HIBA … hangerő” sor előtt legyen');
+});
