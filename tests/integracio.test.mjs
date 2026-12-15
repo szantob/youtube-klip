@@ -218,7 +218,9 @@ Deno.test('integráció', async (t) => {
       assert.ok(probe(path.join(OUT, 'indexkepes.mp4')).some((x) => x.disposition?.attached_pic === 1), 'nincs beágyazott előnézeti kép');
       assert.match(r.stdout, /OK\s+.*osszetett_9x16\.mp4/);
       assert.deepEqual(readdirSync(MUNKA).filter((n) => n.endsWith('.ass')), [], 'a feliratfájlok nem maradhatnak a munkamappában');
-      const kiadott = JSON.parse(readFileSync(path.join(MUNKA, 'kesz', 'kiadott.json'), 'utf8'));
+      const { kiadasok } = JSON.parse(readFileSync(path.join(MUNKA, 'kesz', 'kiadott.json'), 'utf8'));
+      assert.equal(kiadasok.length, 1);
+      const kiadott = kiadasok[0];
       assert.equal(kiadott.forras.ertek, path.join(tmp, 'forras.mp4'));
       assert.deepEqual(kiadott.fajlok.map((f) => f.nev).sort(), Object.keys(vart).sort());
       for (const f of kiadott.fajlok) assert.equal(f.meret, statSync(path.join(OUT, f.nev)).size, f.nev);
@@ -231,7 +233,7 @@ Deno.test('integráció', async (t) => {
       const kf = path.join(MUNKA, 'kesz', 'kiadott.json');
       const j = JSON.parse(readFileSync(kf, 'utf8'));
       const st = statSync(path.join(OUT, 'zarolt.mp4'));
-      j.fajlok.push({ nev: 'zarolt.mp4', meret: st.size, mtimeMs: st.mtimeMs });
+      j.kiadasok[0].fajlok.push({ nev: 'zarolt.mp4', meret: st.size, mtimeMs: st.mtimeMs });
       writeFileSync(kf, JSON.stringify(j));
       const r = klip(rovid('zarolt', {}, { nev: 'zarolt', szakaszok: [{ tol: 0, ig: 3 }], formatumok: [{ arany: '16:9' }, { arany: '9:16' }] }));
       assert.equal(r.status, 1, r.stdout + r.stderr);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { athelyez, kiad, kiadottHozzaad, kiadottOlvas, utkozesek, utkozesUzenet } from '../skills/youtube-klip/scripts/lib/kiadas.mjs';
 
 function temp(fn) {
@@ -71,12 +71,37 @@ Deno.test('kiadott.json: más forrás (azonos nevű helyi fájl) feljegyzése ne
   assert.equal(kiadottOlvas(dir, a).size, 1);
   assert.equal(kiadottOlvas(dir, b).size, 0);
   assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, b)), ['Anna.mp4']);
-  // a másik forrás kiadása a régi forrás feljegyzéseit nem viszi tovább
+  // a másik forrás kiadása a régi forrás feljegyzéseit megtartja: forrásonként egy feljegyzés
   const bela = path.join(out, 'Bela.mp4');
   writeFileSync(bela, 'második esemény');
   kiadottHozzaad(dir, b, bela);
   assert.deepEqual([...kiadottOlvas(dir, b).keys()], ['bela.mp4']);
-  assert.equal(kiadottOlvas(dir, a).size, 0);
+  assert.deepEqual([...kiadottOlvas(dir, a).keys()], ['anna.mp4']);
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, a)), []);
+  assert.deepEqual(utkozesek(out, ['Bela.mp4'], kiadottOlvas(dir, a)), ['Bela.mp4']);
+  // a régi forrás újrakiadása sem viszi el a másikét
+  kiadottHozzaad(dir, a, anna);
+  assert.deepEqual([...kiadottOlvas(dir, b).keys()], ['bela.mp4']);
+  const j = JSON.parse(readFileSync(path.join(dir, 'kesz', 'kiadott.json'), 'utf8'));
+  assert.equal(j.kiadasok.length, 2);
+}));
+
+Deno.test('kiadott.json: a korábbi, egyforrású { forras, fajlok } alak is olvasható, és hozzáadáskor megmarad', () => temp((dir) => {
+  const out = path.join(dir, 'out');
+  mkdirSync(out);
+  mkdirSync(path.join(dir, 'kesz'));
+  const anna = path.join(out, 'Anna.mp4');
+  writeFileSync(anna, 'korábban kiadva');
+  const st = statSync(anna);
+  writeFileSync(path.join(dir, 'kesz', 'kiadott.json'),
+    JSON.stringify({ forras: YT, fajlok: [{ nev: 'Anna.mp4', meret: st.size, mtimeMs: st.mtimeMs }] }));
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), []);
+  const masik = { tipus: 'youtube', id: 'xyz' };
+  const bela = path.join(out, 'Bela.mp4');
+  writeFileSync(bela, 'másik videó');
+  kiadottHozzaad(dir, masik, bela);
+  assert.deepEqual(utkozesek(out, ['Anna.mp4'], kiadottOlvas(dir, YT)), []);
+  assert.deepEqual([...kiadottOlvas(dir, masik).keys()], ['bela.mp4']);
 }));
 
 Deno.test('kiadott.json: olvasás, hozzáadás, hibás és régi formátumú fájl', () => temp((dir) => {
@@ -89,8 +114,9 @@ Deno.test('kiadott.json: olvasás, hozzáadás, hibás és régi formátumú fá
   kiadottHozzaad(dir, YT, path.join(out, 'Béla_9x16.mp4'));
   assert.deepEqual([...kiadottOlvas(dir, YT).keys()], ['anna.mp4', 'béla_9x16.mp4']);
   const j = JSON.parse(readFileSync(path.join(dir, 'kesz', 'kiadott.json'), 'utf8'));
-  assert.deepEqual(j.forras, YT);
-  assert.deepEqual(j.fajlok.map((f) => f.nev), ['Anna.mp4', 'Béla_9x16.mp4']);
+  assert.equal(j.kiadasok.length, 1);
+  assert.deepEqual(j.kiadasok[0].forras, YT);
+  assert.deepEqual(j.kiadasok[0].fajlok.map((f) => f.nev), ['Anna.mp4', 'Béla_9x16.mp4']);
   writeFileSync(path.join(dir, 'kesz', 'kiadott.json'), '{ hibás');
   assert.equal(kiadottOlvas(dir, YT).size, 0);
   // korábbi változat: csak nevek, azonosítás nélkül → nem bizonyítható, hogy a fájl a miénk
