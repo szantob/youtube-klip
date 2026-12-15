@@ -109,13 +109,16 @@ export function athelyez(tmp, cel) {
 // óta percek telhettek el (letöltés, render), és közben egy másik futás (pl. egy háttérben futó másik videó
 // vágása) ugyanilyen nevű klipet tehetett az OUT-ba: ezért közvetlenül az áthelyezés előtt újra megnézzük.
 // Ha a célfájl nem a miénk, nem írjuk felül; az új változat a tmp helyén marad, és ezt az üzenet megmondja.
+// Feloldása újrafuttatás (a régi félretéve), nem kézi másolás: a kiadott.json-ba csak ez a függvény ír.
 export function kiad(tmp, outDir, munkaDir, forras) {
   const nev = path.basename(tmp);
   const cel = path.join(outDir, nev);
   if (utkozesek(outDir, [nev], kiadottOlvas(munkaDir, forras)).length) {
     throw new Error(`Közben ugyanilyen nevű kész klip került a(z) ${outDir} mappába, amelyet nem ez a munkamappa adott ki ` +
       `(pl. egy közben futó másik vágás): ${nev}; nem írom felül. Az új, ellenőrzött változat itt van: ${tmp}. ` +
-      'Kérdezd meg a felhasználót, melyik maradjon, vagy adj a klipnek más nevet.');
+      'Kérdezd meg a felhasználót, melyik maradjon. Ha az új, és jóváhagyja a régi cseréjét: a régit tedd félre ' +
+      '(nevezd át, pl. …_regi.mp4), és futtasd újra a vágást; az újat kézzel ne másold át, mert akkor ez a munkamappa ' +
+      'nem jegyzi fel (kesz/kiadott.json), és a klip következő javítása újra jóváhagyást kérne. Különben adj a klipnek más nevet.');
   }
   athelyez(tmp, cel);
   kiadottHozzaad(munkaDir, forras, cel);

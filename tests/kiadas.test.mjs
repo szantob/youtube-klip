@@ -180,3 +180,31 @@ Deno.test('kiad: közvetlenül az áthelyezés előtt újra megnézi, kié a cé
   assert.ok(!existsSync(bela));
   assert.deepEqual(utkozesek(out, ['Bela.mp4'], kiadottOlvas(dir, YT)), []);
 }));
+
+// A közbeni ütközés feloldása: csak a kiad() jegyzi fel a kiadott fájlt a kiadott.json-ba. Ha Claude a kesz/-beli
+// változatot kézzel másolná az OUT-ba, a munkamappa nem tudna róla, és a klip következő javítása újra „Már van
+// ilyen nevű” hibával állna meg. Ezért az üzenet és a SKILL Hibák-sora is újrafuttatást mond, kézi másolást nem.
+Deno.test('kiad: a közbeni ütközés üzenete és a SKILL Hibák-sora újrafuttatást mond, kézi másolást nem', async () => {
+  await temp((dir) => {
+    const out = path.join(dir, 'out');
+    mkdirSync(out);
+    mkdirSync(path.join(dir, 'kesz'));
+    writeFileSync(path.join(out, 'Anna.mp4'), 'másik videó klipje');
+    const tmp = path.join(dir, 'kesz', 'Anna.mp4');
+    writeFileSync(tmp, 'új');
+    assert.throws(() => kiad(tmp, out, dir, YT), (e) => {
+      assert.match(e.message, /félre/);
+      assert.match(e.message, /futtasd újra/);
+      assert.match(e.message, /ne másold/);
+      return true;
+    });
+  });
+  const skill = await Deno.readTextFile(new URL('../skills/youtube-klip/SKILL.md', import.meta.url));
+  const sor = skill.slice(skill.indexOf('## Hibák')).split('\n').find((s) => s.startsWith('| ') && s.includes('Közben ugyanilyen nevű'));
+  assert.ok(sor, 'nincs „Közben ugyanilyen nevű” sor a Hibák-táblában');
+  const teendo = sor.split(' | ').slice(1).join(' | ');
+  assert.doesNotMatch(teendo, /másold a helyére/);
+  assert.match(teendo, /futtasd újra/);
+  assert.match(teendo, /ne másold/);
+  assert.match(teendo, /kiadott\.json/);
+});
